@@ -657,7 +657,8 @@ private fun PlayerRuntimeController.applySelectedStreamState(
     currentStreamMimeType = PlayerMediaSourceFactory.inferMimeType(
         url = playbackRequest.url,
         filename = currentFilename,
-        responseHeaders = currentStreamResponseHeaders
+        responseHeaders = currentStreamResponseHeaders,
+        declaredType = stream.declaredType
     ).let { inferred ->
         // Plugin `type` hint (like RN's source.type): needed for tokenized HLS/DASH URLs with no extension.
         val hinted = when (stream.behaviorHints?.streamType?.trim()?.lowercase()) {
