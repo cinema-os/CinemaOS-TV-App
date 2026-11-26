@@ -12,7 +12,7 @@ internal fun PlayerRuntimeController.maybeAutoSwitchInternalPlayerOnStartupError
     detailedError: String,
     allowEngineFailover: Boolean
 ): Boolean {
-    if (!allowEngineFailover || currentClearKeys != null) return false
+    if (!allowEngineFailover || clearKeysNeedExoPlayer) return false
     if (com.nuvio.tv.downloads.AdaptiveStreamDownloads.isMarker(currentStreamUrl)) return false
     if (!autoSwitchInternalPlayerOnErrorEnabled) return false
     if (startupEngineFailoverTriggered) return false
@@ -23,6 +23,7 @@ internal fun PlayerRuntimeController.maybeAutoSwitchInternalPlayerOnStartupError
         InternalPlayerEngine.MVP_PLAYER -> InternalPlayerEngine.EXOPLAYER
         InternalPlayerEngine.AUTO -> if (mpvView != null) InternalPlayerEngine.EXOPLAYER else InternalPlayerEngine.MVP_PLAYER
     }
+    if (targetEngine == InternalPlayerEngine.MVP_PLAYER && clearKeysNeedExoPlayer) return false
     beginSwitchTraceSession(reason = "startup-failover", targetEngine = targetEngine)
     logSwitchTrace(
         stage = "startup-failover-trigger",
@@ -73,8 +74,8 @@ internal fun PlayerRuntimeController.switchToInternalPlayerEngine(
 ) {
     if (currentStreamUrl.isBlank()) return
     if (com.nuvio.tv.downloads.AdaptiveStreamDownloads.isMarker(currentStreamUrl) && targetEngine != InternalPlayerEngine.EXOPLAYER) return
-    if (targetEngine == InternalPlayerEngine.MVP_PLAYER && currentClearKeys != null) {
-        Log.i(PlayerRuntimeController.TAG, "Engine switch to libmpv skipped: ClearKey stream")
+    if (targetEngine == InternalPlayerEngine.MVP_PLAYER && clearKeysNeedExoPlayer) {
+        Log.i(PlayerRuntimeController.TAG, "Engine switch to libmpv skipped: ClearKey HLS stream")
         return
     }
 
