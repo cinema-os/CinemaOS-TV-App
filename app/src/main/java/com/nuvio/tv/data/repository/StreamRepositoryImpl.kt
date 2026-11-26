@@ -778,7 +778,8 @@ class StreamRepositoryImpl @Inject constructor(
                 proxyHeaders = headers?.let { ProxyHeaders(request = it, response = null) },
                 audioDelayMs = audioDelayMs,
                 audioDelayLanguage = audioDelayLanguage,
-                streamType = type
+                streamType = type,
+                clearKeys = clearKeys
             ),
             infoHash = infoHash,
             fileIdx = null,

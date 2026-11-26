@@ -12,7 +12,7 @@ internal fun PlayerRuntimeController.maybeAutoSwitchInternalPlayerOnStartupError
     detailedError: String,
     allowEngineFailover: Boolean
 ): Boolean {
-    if (!allowEngineFailover) return false
+    if (!allowEngineFailover || currentClearKeys != null) return false
     if (com.nuvio.tv.downloads.AdaptiveStreamDownloads.isMarker(currentStreamUrl)) return false
     if (!autoSwitchInternalPlayerOnErrorEnabled) return false
     if (startupEngineFailoverTriggered) return false
@@ -73,6 +73,10 @@ internal fun PlayerRuntimeController.switchToInternalPlayerEngine(
 ) {
     if (currentStreamUrl.isBlank()) return
     if (com.nuvio.tv.downloads.AdaptiveStreamDownloads.isMarker(currentStreamUrl) && targetEngine != InternalPlayerEngine.EXOPLAYER) return
+    if (targetEngine == InternalPlayerEngine.MVP_PLAYER && currentClearKeys != null) {
+        Log.i(PlayerRuntimeController.TAG, "Engine switch to libmpv skipped: ClearKey stream")
+        return
+    }
 
     beginSwitchTraceSession(reason = reason, targetEngine = targetEngine)
     val targetEngineLabel = targetEngineLabel(targetEngine)
