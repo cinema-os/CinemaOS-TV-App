@@ -6,6 +6,7 @@
 package com.nuvio.tv.ui.screens.player
 
 import com.nuvio.tv.ui.util.isRtlLayout
+import com.nuvio.tv.ui.util.towardEnd
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.layout.boundsInWindow
 import android.graphics.RectF
@@ -1925,8 +1926,8 @@ fun PlayerScreen(
         }
         AnimatedVisibility(
             visible = uiState.showChaptersPanel && uiState.chapters.isNotEmpty() && uiState.error == null,
-            enter = slideInHorizontally(animationSpec = tween(220), initialOffsetX = { it }),
-            exit = slideOutHorizontally(animationSpec = tween(220), targetOffsetX = { it }),
+            enter = slideInHorizontally(animationSpec = tween(220), initialOffsetX = { it.towardEnd(isRtl) }),
+            exit = slideOutHorizontally(animationSpec = tween(220), targetOffsetX = { it.towardEnd(isRtl) }),
             modifier = playerControlsDim
         ) {
             val chaptersTimeline by viewModel.playbackTimeline.collectAsState()
@@ -1964,11 +1965,11 @@ fun PlayerScreen(
                 !uiState.showEpisodeAutoPlayLoadingOverlay,
             enter = slideInHorizontally(
                 animationSpec = tween(220),
-                initialOffsetX = { it }
+                initialOffsetX = { it.towardEnd(isRtl) }
             ),
             exit = slideOutHorizontally(
                 animationSpec = tween(220),
-                targetOffsetX = { it }
+                targetOffsetX = { it.towardEnd(isRtl) }
             ),
             modifier = playerControlsDim
         ) {
@@ -2029,11 +2030,11 @@ fun PlayerScreen(
             visible = uiState.showPartyPanel && uiState.error == null,
             enter = slideInHorizontally(
                 animationSpec = tween(220),
-                initialOffsetX = { it }
+                initialOffsetX = { it.towardEnd(isRtl) }
             ),
             exit = slideOutHorizontally(
                 animationSpec = tween(220),
-                targetOffsetX = { it }
+                targetOffsetX = { it.towardEnd(isRtl) }
             ),
             modifier = playerControlsDim
         ) {
