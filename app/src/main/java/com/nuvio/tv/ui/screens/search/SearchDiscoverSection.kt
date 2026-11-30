@@ -358,7 +358,7 @@ internal fun DiscoverSection(
 
         if (calendarSelected) {
             Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                com.nuvio.tv.ui.screens.calendar.CalendarScreen(
+                com.nuvio.tv.ui.screens.discovercalendar.CalendarScreen(
                     onNavigateToDetail = { id, type, base -> onNavigateToDetail(id, type, base ?: "") },
                     embedded = true,
                     upRequester = selectedSegmentRequester,
