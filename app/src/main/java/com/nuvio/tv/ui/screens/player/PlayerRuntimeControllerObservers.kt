@@ -240,7 +240,7 @@ internal fun PlayerRuntimeController.filterToVisibleAddonSubtitles(
     subtitles: List<Subtitle>
 ): List<Subtitle> {
     val style = _uiState.value.subtitleStyle
-    if (!style.showOnlyPreferredLanguages) return subtitles
+    if (!style.filtersToPreferredLanguages) return subtitles
 
     val preferredTargets = when (PlayerSubtitleUtils.normalizeLanguageCode(style.preferredLanguage)) {
         "none" -> listOfNotNull(
@@ -260,22 +260,13 @@ internal fun PlayerRuntimeController.filterToVisibleAddonSubtitles(
     }.map { PlayerSubtitleUtils.normalizeLanguageCode(it) }
         .distinct()
 
-    if (preferredTargets.isEmpty()) {
-        return if (
-            style.useForcedSubtitles &&
-            PlayerSubtitleUtils.normalizeLanguageCode(style.preferredLanguage) == "none" &&
-            selectedAudioTrackForSubtitleMatching(_uiState.value) == null
-        ) {
-            subtitles
-        } else {
-            emptyList()
-        }
-    }
+    if (preferredTargets.isEmpty()) return subtitles
 
     return subtitles.filter { subtitle ->
-        preferredTargets.any { target ->
-            PlayerSubtitleUtils.matchesLanguageCode(subtitle.lang, target)
-        }
+        PlayerSubtitleUtils.isUnknownLanguage(subtitle.lang) ||
+            preferredTargets.any { target ->
+                PlayerSubtitleUtils.matchesLanguageCode(subtitle.lang, target)
+            }
     }
 }
 
@@ -315,7 +306,7 @@ internal fun PlayerRuntimeController.observeSubtitleSettings() {
             hasObservedPlayerSettings = true
             val currentState = _uiState.value
             val showOnlyPreferredLanguagesChanged =
-                currentState.subtitleStyle.showOnlyPreferredLanguages != settings.subtitleStyle.showOnlyPreferredLanguages
+                currentState.subtitleStyle.filtersToPreferredLanguages != settings.subtitleStyle.filtersToPreferredLanguages
             val chaptersJustEnabled = !currentState.chaptersEnabled && settings.exoChaptersEnabled
             val wasRememberingAudioDelayPerDevice = rememberAudioDelayPerDeviceEnabled
             rememberAudioDelayPerDeviceEnabled = settings.rememberAudioDelayPerDevice
@@ -497,7 +488,7 @@ internal fun PlayerRuntimeController.observeSubtitleSettings() {
             }
 
             if (showOnlyPreferredLanguagesChanged) {
-                if (settings.subtitleStyle.showOnlyPreferredLanguages) {
+                if (settings.subtitleStyle.filtersToPreferredLanguages) {
                     _uiState.update { state ->
                         val visibleSubtitles = filterToVisibleAddonSubtitles(state.addonSubtitles)
                         state.copy(
