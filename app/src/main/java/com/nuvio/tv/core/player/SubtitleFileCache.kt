@@ -35,7 +35,10 @@ class SubtitleFileCache @Inject constructor(
      * Subtitles that fail to download are silently skipped (not included in result).
      * Returns null if no subtitles could be downloaded.
      */
-    suspend fun cacheSubtitles(subtitles: List<SubtitleInput>): List<SubtitleInput>? {
+    suspend fun cacheSubtitles(
+        subtitles: List<SubtitleInput>,
+        episode: SubtitleEpisode? = null,
+    ): List<SubtitleInput>? {
         if (subtitles.isEmpty()) return null
 
         // Clean old cached subtitles before downloading new ones
@@ -43,7 +46,7 @@ class SubtitleFileCache @Inject constructor(
 
         val cached = subtitles.mapNotNull { input ->
             try {
-                val localUri = downloadToCache(input)
+                val localUri = downloadToCache(input, episode)
                 if (localUri != null) {
                     input.copy(url = localUri.toString())
                 } else {
@@ -62,7 +65,7 @@ class SubtitleFileCache @Inject constructor(
     /**
      * Downloads a single subtitle file and returns a content:// URI.
      */
-    private suspend fun downloadToCache(input: SubtitleInput): Uri? = withContext(Dispatchers.IO) {
+    private suspend fun downloadToCache(input: SubtitleInput, episode: SubtitleEpisode?): Uri? = withContext(Dispatchers.IO) {
         val extension = guessExtension(input.url)
         val filename = sanitizeFilename("${input.lang}_${input.name}.$extension")
         val file = File(cacheDir, filename)
@@ -78,7 +81,7 @@ class SubtitleFileCache @Inject constructor(
                     return@withContext null
                 }
 
-                val normalizedText = response.body?.let { SubtitleDownloadBody.decode(it, input.lang) }
+                val normalizedText = response.body?.let { SubtitleDownloadBody.decode(it, input.lang, episode = episode) }
                     ?: return@withContext null
                 val sanitizedText = com.nuvio.tv.ui.screens.player.SubtitleMojibakeSanitizer.sanitize(normalizedText).toString()
                 file.writeText(sanitizedText, Charsets.UTF_8)
