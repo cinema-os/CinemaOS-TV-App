@@ -279,12 +279,8 @@ internal fun SubtitleSelectionOverlay(
         sessionSelectedAddonSubtitle
     ) {
         if (!useLibass && !isUsingMpv) return@remember false
-        val selectedOption = subtitleOptions.firstOrNull { it.id == selectedOptionId }
-        val isAss = when (selectedOption?.kind) {
-            SubtitleOptionKind.INTERNAL, SubtitleOptionKind.ADDON -> selectedOption.formatBadge == "ASS"
-            null -> sessionSelectedAddonSubtitle?.subtitleFormatBadge()?.let { it == "ASS" }
-                ?: (sessionInternalTracks.getOrNull(sessionSelectedInternalIndex)?.subtitleFormatBadge() == "ASS")
-        }
+        val isAss = sessionSelectedAddonSubtitle?.subtitleFormatBadge()?.let { it == "ASS" }
+            ?: (sessionInternalTracks.getOrNull(sessionSelectedInternalIndex)?.subtitleFormatBadge() == "ASS")
         isAss && (isUsingMpv || useLibass)
     }
     val supportsAssStyleCustomization = isAssTrackActive && isUsingMpv
@@ -2220,3 +2216,15 @@ private fun formatSubtitleDelay(delayMs: Int): String {
         else -> "0ms"
     }
 }
+
+private fun TrackInfo.subtitleFormatBadge(): String? =
+    when (codec?.trim()?.lowercase(java.util.Locale.US)) {
+        "ass", "ssa" -> "ASS"
+        "pgs", "hdmv_pgs_subtitle", "pgssub" -> "PGS"
+        "vobsub", "dvd_subtitle", "dvdsub" -> "VobSub"
+        "dvb", "dvb_subtitle", "dvbsub" -> "DVB"
+        else -> null
+    }
+
+private fun Subtitle.subtitleFormatBadge(): String? =
+    if (PlayerSubtitleUtils.mimeTypeFromUrl(url) == androidx.media3.common.MimeTypes.TEXT_SSA) "ASS" else null

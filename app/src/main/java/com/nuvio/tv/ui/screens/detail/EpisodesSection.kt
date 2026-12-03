@@ -673,7 +673,7 @@ fun EpisodesRow(
                     modifier = Modifier
                         .then(if (isSelected) Modifier.focusRequester(rangePillsFocusRequester) else Modifier)
                         .focusProperties {
-                            up = upFocusRequester
+                            upFocusRequester?.let { up = it }
                             val firstId = allEpisodes.getOrNull(r * EPISODE_RANGE_SIZE)?.id
                             val req = if (r == selectedRange && firstId != null) episodeFocusRequesters[firstId] else null
                             if (req != null) down = req
