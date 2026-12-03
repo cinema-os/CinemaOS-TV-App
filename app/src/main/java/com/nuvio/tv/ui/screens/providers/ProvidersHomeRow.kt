@@ -25,9 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -108,12 +106,10 @@ fun ProvidersHomeRow(
                 color = Color.White
             )
         }
-        // Same as the Sports rows: focusRestorer makes the row one focus group, so Up/Down leave it
-        // through the Home list's normal focus search and re-entering lands on the last focused tile.
+        // Plain LazyRow like the other Home rows: no focusRestorer/focusGroup wrapper, so Up/Down leave
+        // the row through the Home list's normal focus search (the tile that opened a Provider page is
+        // refocused by the LaunchedEffect above).
         LazyRow(
-            modifier = Modifier
-                .focusRestorer()
-                .focusGroup(),
             contentPadding = PaddingValues(horizontal = rowInset, vertical = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
