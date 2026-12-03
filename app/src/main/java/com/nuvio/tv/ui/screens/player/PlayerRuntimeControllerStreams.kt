@@ -2273,11 +2273,18 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
                         is NetworkResult.Success -> {
                             lastSuccessData = result.data
                             if (!autoSelectTriggered) {
+                                // Don't wait for every scraper: the first playable source in the
+                                // preferred language starts playback straight away.
+                                fun earlyPreferred(): Stream? = trySelectStream(result.data)?.takeIf {
+                                    com.nuvio.tv.core.player.audioPreferenceRank(
+                                        it, com.nuvio.tv.core.player.autoPlayPreferredAudioHint
+                                    ) == 2
+                                }
                                 val candidate = when {
                                     timeoutElapsed -> trySelectStream(result.data)
                                     playerSettings.streamAutoPlayPreferBingeGroupForNextEpisode ->
-                                        tryBingeGroupOnly(result.data)
-                                    else -> null
+                                        tryBingeGroupOnly(result.data) ?: earlyPreferred()
+                                    else -> earlyPreferred()
                                 }
                                 if (candidate != null) recordSelection(candidate)
                             }
