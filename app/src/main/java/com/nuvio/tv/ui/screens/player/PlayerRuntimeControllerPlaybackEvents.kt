@@ -1625,7 +1625,12 @@ fun PlayerRuntimeController.onEvent(
                     .getOrNull(MOVIEBOX_VARIANT_INDEX_BASE - event.index)
                 _uiState.update { it.copy(showAudioOverlay = false) }
                 // Position resumes from the progress saved by the switch (same as changing source).
-                if (variant != null) switchToSourceStream(variant.stream)
+                if (variant != null) {
+                    rememberPreferredAudioLanguage(
+                        com.nuvio.tv.core.player.StreamLanguage.of(variant.stream).primary
+                    )
+                    switchToSourceStream(variant.stream)
+                }
                 return
             }
             logSwitchTrace(
@@ -1975,6 +1980,9 @@ fun PlayerRuntimeController.onEvent(
             filterSourceStreamsByAddon(event.addonName)
         }
         is PlayerEvent.OnSourceStreamSelected -> {
+            // Manual pick of a source in a different language: remember it for the next title.
+            com.nuvio.tv.core.player.StreamLanguage.of(event.stream).takeIf { it.hasLanguage }?.primary
+                ?.let { rememberPreferredAudioLanguage(it) }
             switchToSourceStream(event.stream)
         }
         PlayerEvent.OnDismissTransientOverlay -> {

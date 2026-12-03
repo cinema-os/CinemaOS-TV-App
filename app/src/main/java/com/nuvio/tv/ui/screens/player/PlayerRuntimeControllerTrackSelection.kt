@@ -85,8 +85,28 @@ internal fun PlayerRuntimeController.selectAudioTrack(trackIndex: Int) {
     }
 }
 
+/** Saves a manually chosen audio language as the auto-play preference (next title auto-picks it). */
+internal fun PlayerRuntimeController.rememberPreferredAudioLanguage(language: String?) {
+    val lang = language?.trim()?.takeIf { it.isNotEmpty() } ?: return
+    if (lang.equals(com.nuvio.tv.core.player.autoPlayPreferredAudioHint, ignoreCase = true)) return
+    com.nuvio.tv.core.player.autoPlayPreferredAudioHint = lang
+    scope.launch { runCatching { playerSettingsDataStore.setAutoPlayAudioLanguage(lang) } }
+}
+
+internal fun PlayerRuntimeController.rememberPreferredAudioLanguageFromTrack(track: TrackInfo?) {
+    track ?: return
+    val raw = track.language?.takeIf { it.isNotBlank() && !it.equals("und", true) }
+    val fromCode = raw?.let { code ->
+        val d = java.util.Locale(code.substringBefore('-').substringBefore('_')).getDisplayLanguage(java.util.Locale.ENGLISH)
+        d.takeIf { it.isNotBlank() && !it.equals(code, true) }
+    }
+    val detected = com.nuvio.tv.core.player.StreamLanguage.detect("${raw.orEmpty()} ${track.name}").primary
+    rememberPreferredAudioLanguage(fromCode ?: detected)
+}
+
 internal fun PlayerRuntimeController.rememberAudioSelection(trackIndex: Int) {
     val selectedTrack = _uiState.value.audioTracks.getOrNull(trackIndex) ?: return
+    rememberPreferredAudioLanguageFromTrack(selectedTrack)
     logSwitchTrace(
         stage = "user-remember-audio",
         message = "trackIndex=$trackIndex lang=${selectedTrack.language} name=${selectedTrack.name} id=${selectedTrack.trackId}"
