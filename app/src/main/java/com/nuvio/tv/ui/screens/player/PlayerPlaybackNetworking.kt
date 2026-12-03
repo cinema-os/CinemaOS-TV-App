@@ -151,8 +151,10 @@ internal object PlayerPlaybackNetworking {
         defaultHeaders: Map<String, String> = emptyMap(),
         useLongReadTimeout: Boolean = false
     ): OkHttpClient {
+        // MkvCuesInterceptor is intentionally not installed: the vendored MatroskaExtractor follows
+        // nested SeekHeads itself, and the interceptor made 2 extra ranged requests per MKV open
+        // (bad for single-connection debrid links) and rewrote bytes under the extractor.
         val builder = playbackHttpClient.newBuilder()
-            .addInterceptor(MkvCuesInterceptor())
         if (useLongReadTimeout) {
             builder.readTimeout(LOOPBACK_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         }

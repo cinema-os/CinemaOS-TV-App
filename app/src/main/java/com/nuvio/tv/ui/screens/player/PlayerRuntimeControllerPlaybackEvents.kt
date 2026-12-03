@@ -475,7 +475,9 @@ internal fun PlayerRuntimeController.startProgressUpdates() {
                         isCurrentMediaItemLive = player.isCurrentMediaItemLive,
                         playbackState = player.playbackState,
                         durationMs = playerDuration,
-                        isCurrentMediaItemSeekable = player.isCurrentMediaItemSeekable
+                        isCurrentMediaItemSeekable = player.isCurrentMediaItemSeekable,
+                        vodContent = !knownLiveSportsItem &&
+                            !LivePlaybackUiPolicy.isLiveContentType(contentType)
                     ),
                     isPlaying = player.isPlaying
                 )

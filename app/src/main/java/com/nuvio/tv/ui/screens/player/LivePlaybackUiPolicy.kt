@@ -72,9 +72,14 @@ object LivePlaybackUiPolicy {
         isCurrentMediaItemLive: Boolean,
         playbackState: Int,
         durationMs: Long,
-        isCurrentMediaItemSeekable: Boolean
+        isCurrentMediaItemSeekable: Boolean,
+        vodContent: Boolean = false
     ): Boolean {
         if (isCurrentMediaItemLive) return true
+        // A movie/episode file whose length is unknown (no Content-Length, extractor without a seek
+        // map) is still a file, not a live channel. Treating it as live latches the player into
+        // live mode and every seek (+10 s, scrubbing) is dropped, so only a real live window counts.
+        if (vodContent) return false
         return playbackState == androidx.media3.common.Player.STATE_READY &&
             durationMs == androidx.media3.common.C.TIME_UNSET &&
             !isCurrentMediaItemSeekable
