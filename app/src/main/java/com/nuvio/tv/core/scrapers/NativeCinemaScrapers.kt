@@ -17,7 +17,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class NativeCinemaScrapers @Inject constructor(private val http: CinemaHttp) {
-    /** Priority order: Movy > HdHub > Wing > MovieBox > HDhub4u > 4KHDHub > VegaMovies > Movies4u > Hindmoviez. */
+    /** Priority order: Movy > HdHub > Wing > MovieBox > HDhub4u > 4KHDHub > VegaMovies > Movies4u > Hindmoviez > NetMovie. */
     val providers: List<CinemaScraper> = listOf(
         MovyScraper(http),
         HdHubScraper(http),
@@ -28,7 +28,8 @@ class NativeCinemaScrapers @Inject constructor(private val http: CinemaHttp) {
         FourKHdHubScraper(http),
         VegaMoviesScraper(http),
         Movies4uScraper(http),
-        HindmoviezScraper(http)
+        HindmoviezScraper(http),
+        NetMovieScraper(http)
     )
 
     /** Movies and non-anime series only (anime ids belong to the anime JS plugins). */
