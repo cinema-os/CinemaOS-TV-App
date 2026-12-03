@@ -30,7 +30,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -130,7 +129,7 @@ fun ProvidersHomeRow(
 
 /**
  * Home tile: [ProviderBrandArt] (brand gradient + wordmark, no grey container) on a focus surface
- * that only scales slightly and draws a white 2dp border when focused, with the name underneath.
+ * that only scales slightly and draws a white 2dp border when focused. No name label: the wordmark already names the provider.
  */
 @Composable
 internal fun ProviderLogoTile(
@@ -164,13 +163,5 @@ internal fun ProviderLogoTile(
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = provider.name,
-            fontSize = 12.sp,
-            color = Color.White.copy(alpha = 0.6f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
