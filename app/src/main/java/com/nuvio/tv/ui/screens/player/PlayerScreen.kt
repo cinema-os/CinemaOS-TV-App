@@ -734,7 +734,7 @@ fun PlayerScreen(
                         !uiState.showSubtitleOverlay &&
                         !uiState.showSubtitleStylePanel &&
                         !uiState.showSubtitleTimingDialog &&
-                        !(uiState.showSpeedDialog || uiState.showDiscTitlesDialog)
+                        !uiState.showSpeedDialog
                     ) {
                         viewModel.onEvent(PlayerEvent.OnShowAudioOverlay)
                     }
