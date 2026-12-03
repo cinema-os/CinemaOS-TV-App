@@ -60,7 +60,18 @@ object StreamLanguage {
     private val RX_DUAL = Regex("\\bdual([-_ ]?audio)?\\b", RegexOption.IGNORE_CASE)
     private val RX_MULTI = Regex("\\bmulti([-_ ]?(audio|lang\\w*))?\\b", RegexOption.IGNORE_CASE)
 
+    private val detectCache = java.util.concurrent.ConcurrentHashMap<String, AudioInfo>()
+
+    /** Memoised: ranking/row building call this for every stream on every emission (~25 regex scans each). */
     fun detect(text: String): AudioInfo {
+        detectCache[text]?.let { return it }
+        val info = detectUncached(text)
+        if (detectCache.size >= 4096) detectCache.clear()
+        detectCache[text] = info
+        return info
+    }
+
+    private fun detectUncached(text: String): AudioInfo {
         val t = text.replace('_', ' ').replace('.', ' ')
         val found = ArrayList<String>()
         var scan = t
