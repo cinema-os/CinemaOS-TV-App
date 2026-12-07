@@ -184,6 +184,7 @@ internal fun PlayerRuntimeController.initializePlayer(
             autoSubtitleSelected = false
             hasScannedTextTracksOnce = false
             lastPlaybackDiagnosticsForReport = LastPlaybackDiagnostics.EMPTY
+            currentVideoDecoderName = null
             lastPlaybackIssueError = null
             playbackIssueReportRequestVersion.incrementAndGet()
             playbackAnalyticsDiagnostics.reset()
@@ -335,7 +336,7 @@ internal fun PlayerRuntimeController.initializePlayer(
 
             // ── ExoPlayer Dolby Vision Logic (mode-driven via Dv7HandlingMode) ──
             DoviBridge.resetRuntimeCounters()
-            DolbyVisionConversionStats.reset()
+            val dvStatsGeneration = DolbyVisionConversionStats.reset()
             rebufferCount = 0
             rebufferTotalMs = 0L
             rebufferStartedAtMs = 0L
@@ -1014,7 +1015,9 @@ internal fun PlayerRuntimeController.initializePlayer(
                         ),
                         stripDvRpu = stripDvRpuEnabled,
                         stripHdr10PlusSei = stripHdr10PlusSei,
-                        zeroDoviLevel5 = zeroDoviLevel5
+                        zeroDoviLevel5 = zeroDoviLevel5,
+                        inspectDolbyVisionRpu = DoviBridge.isInspectionAvailable(),
+                        statsGeneration = dvStatsGeneration
                     ).let { autoSyncExtractorsFactory(it, url, headers) } // AutoSync hook
 
             setLoadingStatus(
@@ -1827,6 +1830,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                         initializedTimestampMs: Long,
                         initializationDurationMs: Long
                     ) {
+                        currentVideoDecoderName = decoderName
                         currentDiagnostics = currentDiagnostics.copy(dv81DecoderName = decoderName)
                         playbackAnalyticsDiagnostics.onVideoDecoderInitialized(
                             eventTime = eventTime,
@@ -1842,6 +1846,9 @@ internal fun PlayerRuntimeController.initializePlayer(
                     }
 
                     override fun onVideoDecoderReleased(eventTime: AnalyticsListener.EventTime, decoderName: String) {
+                        if (currentVideoDecoderName == decoderName) {
+                            currentVideoDecoderName = null
+                        }
                         playbackAnalyticsDiagnostics.onVideoDecoderReleased(eventTime, decoderName)
                     }
 
@@ -2828,7 +2835,9 @@ private fun PlayerRuntimeController.recordFirstFrameDiagnostics(
     val conversionCalls = DoviBridge.getConversionCallCount()
     val conversionSucceeded = DoviBridge.getConversionSuccessCount()
     val signalingRewrites = DolbyVisionConversionStats.getCodecStringRewriteCount()
+    val rpuMetadata = DolbyVisionConversionStats.getLastRpuMetadata()
     val sourceProfile = DolbyVisionConversionStats.getLastSourceProfile()
+        ?: rpuMetadata?.profile
         ?: parseDvProfileFromCodecString(currentVideoTrackCodecs)
     val conversionMode = DolbyVisionConversionStats.getLastSelectedConversionMode()
     val conversionAttempted = hasAttemptedDv7ToDv81ForCurrentPlayback || conversionCalls > 0 || signalingRewrites > 0
@@ -2915,6 +2924,8 @@ private fun PlayerRuntimeController.recordFirstFrameDiagnostics(
         dv7DoviSuccess = conversionSucceeded.toInt(),
         dv7DoviSignalRewrites = signalingRewrites.toInt(),
         dvSourceProfile = sourceProfile?.toString(),
+        dvEnhancementLayer = rpuMetadata?.enhancementLayer?.label,
+        dvCmVersion = rpuMetadata?.cmVersion?.label,
         videoResolution = if (currentVideoTrackWidth > 0 && currentVideoTrackHeight > 0)
             "${currentVideoTrackWidth}x${currentVideoTrackHeight}" else null,
         videoCodec = friendlyVideoCodecName(currentVideoTrackMimeType, currentVideoTrackCodecs),
@@ -2940,6 +2951,10 @@ private fun PlayerRuntimeController.recordFirstFrameDiagnostics(
         result = "Played"
     )
     lastPlaybackDiagnosticsForReport = finalDiagnostics
+    if (_uiState.value.showStreamInfoOverlay) {
+        val refreshedInfo = buildStreamInfoData()
+        _uiState.update { it.copy(streamInfoData = refreshedInfo) }
+    }
     scope.launch {
         runCatching {
             playerSettingsDataStore.setLastPlaybackDiagnostics(finalDiagnostics)
