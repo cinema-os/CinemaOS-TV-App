@@ -3407,4 +3407,35 @@ Próbálj meg egy másik forrást. [%1$s]</string>
     <string name="stream_resume_from_time">Folytatás innen: %1$s</string>
     <string name="stream_resume_from_percent">Folytatás innen: %1$d%%</string>
 
+    <string name="cw_premiere">Premier</string>
+    <string name="cw_premiere_date">Premier: %1$s</string>
+    <string name="cw_premiere_today">Ma lesz a premier</string>
+    <string name="cw_premiere_tomorrow">Holnap lesz a premier</string>
+    <string name="audio_zero_dovi_l5_title">Dolby Vision letterbox-metaadatok (L5) figyelmen kívül hagyása</string>
+    <string name="audio_zero_dovi_l5_sub">Lejátszás közben nullázza a Dolby Vision L5 aktív képterület-eltolásait. Megszünteti a sötétebb vagy áttetsző sávokat a kép szélein a hibás L5-metaadatokat tartalmazó fájloknál.</string>
+    <string name="layout_use_episode_thumbnails_calendar">Epizód-bélyegképek használata a Naptárban</string>
+    <string name="layout_use_episode_thumbnails_calendar_sub">A poszterkártyák nem mutatnak epizód-bélyegképet, ezért ez csak az epizódnaptárra vonatkozik. Ha ki van kapcsolva, a háttérképet használja.</string>
+    <string name="layout_blur_calendar">Nem látottak elhomályosítása a Naptárban</string>
+    <string name="layout_blur_calendar_sub">A poszterkártyák nem mutatnak epizód-bélyegképet, ezért ez csak az epizódnaptárra vonatkozik.</string>
+    <string name="calendar_title">Naptár</string>
+    <string name="calendar_today">Ma</string>
+    <string name="calendar_tomorrow">Holnap</string>
+    <string name="calendar_yesterday">Tegnap</string>
+    <string name="calendar_updating">Frissítés...</string>
+    <string name="calendar_empty_title">Nincsenek közelgő epizódok</string>
+    <string name="calendar_empty_subtitle">A könyvtáradban lévő és az általad nézett sorozatok új epizódjai itt jelennek meg</string>
+    <string name="calendar_view_month">Hónap</string>
+    <string name="calendar_view_agenda">Napirend</string>
+    <string name="calendar_previous_month">Előző hónap</string>
+    <string name="calendar_next_month">Következő hónap</string>
+    <string name="calendar_day_empty">Nincs adásba kerülő epizód</string>
+    <string name="calendar_aired">Leadva</string>
+    <string name="calendar_upcoming">Közelgő</string>
+    <string name="calendar_premiere">Premier</string>
+    <string name="calendar_next_airing">Következő: %1$s</string>
+    <string name="nav_calendar">Naptár</string>
+    <string name="layout_hide_calendar">Naptár elrejtése</string>
+    <string name="layout_hide_calendar_sub">A Naptár eltávolítása az oldalsávból.</string>
+    <string name="layout_show_premieres_in_cw">Premierek megjelenítése a Nézés folytatásában</string>
+    <string name="layout_show_premieres_in_cw_sub">A könyvtáradban lévő új sorozatok első epizódjának megjelenítése a Nézés folytatása sorban.</string>
 </resources>
