@@ -42,8 +42,11 @@ object StreamAutoPlaySelector {
 
     private fun isPlayable(stream: Stream): Boolean {
         // External URL streams (e.g. error pages, web links) are not playable,
-        // except nuvio:// links, which open a page inside Nuvio.
-        if (stream.isExternal()) return stream.externalUrl?.startsWith("nuvio://", ignoreCase = true) == true
+        // except cinemaos:// (and legacy nuvio://) links, which open a page inside CinemaOS.
+        if (stream.isExternal()) {
+            val url = stream.externalUrl
+            return url != null && (url.startsWith("cinemaos://", ignoreCase = true) || url.startsWith("nuvio://", ignoreCase = true))
+        }
         if (stream.serverTarget != null) return true
         // Streams with a direct URL are always playable regardless of debrid cache status.
         if (stream.getStreamUrl() != null) return true

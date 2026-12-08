@@ -98,6 +98,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
 
+                <data android:scheme="cinemaos" />
                 <data android:scheme="nuvio" />
             </intent-filter>
             <intent-filter>

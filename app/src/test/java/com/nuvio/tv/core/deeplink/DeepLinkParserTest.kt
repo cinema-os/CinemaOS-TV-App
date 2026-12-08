@@ -15,6 +15,16 @@ class DeepLinkParserTest {
     }
 
     @Test
+    fun parsesCinemaosSchemeLikeNuvio() {
+        assertEquals(
+            AppDeepLink.Meta(type = "series", id = "tt0944947"),
+            DeepLinkParser.parse("cinemaos://meta?type=series&id=tt0944947")
+        )
+        assertEquals(AppDeepLink.Party("ABC234"), DeepLinkParser.parse("cinemaos://party/abc234"))
+        assertNull(DeepLinkParser.parse("cinemaos://auth/trakt?code=abc"))
+    }
+
+    @Test
     fun parsesPartyInviteDeepLink() {
         assertEquals(AppDeepLink.Party("ABC234"), DeepLinkParser.parse("nuvio://party/abc234"))
         assertEquals(AppDeepLink.Party("ABC234"), DeepLinkParser.parse("nuvio://party?code=ABC-234"))
