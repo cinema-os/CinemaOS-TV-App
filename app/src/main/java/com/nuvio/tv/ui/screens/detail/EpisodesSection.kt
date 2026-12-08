@@ -195,6 +195,8 @@ fun SeasonTabs(
             lastFocusedSeason = season
             if (!isSelected) {
                 pendingSeason = season
+            } else if (pendingSeason != null) {
+                pendingSeason = null
             }
         }
     }
@@ -202,7 +204,7 @@ fun SeasonTabs(
         val target = pendingSeason ?: return@LaunchedEffect
         delay(150)
         if (pendingSeason != target) return@LaunchedEffect
-        onSeasonSelected(target)
+        currentOnSeasonSelected(target)
         if (pendingSeason == target) pendingSeason = null
     }
 
@@ -601,6 +603,7 @@ fun EpisodesRow(
             }
             withFrameNanos { }
         }
+        onRestoreFocusHandled()
     }
 
     LaunchedEffect(scrollToEpisodeId, dedupedEpisodes) {
