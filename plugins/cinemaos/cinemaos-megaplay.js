@@ -3,7 +3,7 @@
  * Port of the web app lib/anime-megaplay.ts. Flow:
  *  id (kitsu:/anilist:/mal:/tmdb) -> arm.haglund.dev -> MAL/AniList id
  *  -> megaplay.buzz /stream/{mal|ani}/{id}/{ep}/{sub|dub} (<title>File N) -> /stream/getSources
- *  -> POST enc to enc-dec.app/api/dec-megaplay -> master m3u8 (+ tracks as subtitles).
+ *  -> decrypt enc locally -> master m3u8 (+ tracks as subtitles).
  * The enc payload is AES-256-CBC (same scheme as the web app's anineko.cjs): decrypted on-device with crypto-js,
  * enc-dec.app is only the fallback. Host notes: no timers, 1 MB response cap, Content-Type capitalised on POST. Anime ids arrive as
  * "kitsu:12" with season null and an ABSOLUTE episode; TMDB ids arrive numeric with season/episode.
@@ -19,14 +19,14 @@ var MP_HEADERS = { 'User-Agent': UA, Origin: MEGAPLAY, Referer: MEGAPLAY + '/', 
 var STREAM_HEADERS = { 'User-Agent': UA, Origin: MEGAPLAY, Referer: MEGAPLAY + '/' };
 
 /** enc (base64url AES-256-CBC) -> parsed object, or null. */
-function decryptEnc(enc) {
+function decryptEnc(enc, iv) {
   try {
     var b64 = String(enc).replace(/-/g, '+').replace(/_/g, '/');
     while (b64.length % 4) b64 += '=';
     var keyHex = '';
     for (var i = 0; i < 32; i++) keyHex += ('0' + (i < AES_KEY.length ? AES_KEY.charCodeAt(i) : 0).toString(16)).slice(-2);
     var dec = CryptoJS.AES.decrypt({ ciphertext: CryptoJS.enc.Base64.parse(b64) }, CryptoJS.enc.Hex.parse(keyHex), {
-      iv: CryptoJS.enc.Utf8.parse(AES_IV), mode: CryptoJS.mode.CBC, padding: CryptoJS.pad.Pkcs7
+      iv: CryptoJS.enc.Utf8.parse(iv), mode: CryptoJS.mode.CBC, padding: CryptoJS.pad.Pkcs7
     });
     var txt = dec.toString(CryptoJS.enc.Utf8);
     return txt ? JSON.parse(txt) : null;
@@ -88,9 +88,13 @@ async function fetchOne(t, category) {
   var mm = html.match(/<title>File (\d+) - MegaPlay<\/title>/);
   if (!mm) return null;
   var payload = await getJson(MEGAPLAY + '/stream/getSources?id=' + mm[1] + '&platform=OTHER', MP_HEADERS);
-  if (!payload || typeof payload.enc !== 'string') return null;
-  var result = decryptEnc(payload.enc);
-  if (!result) {
+  if (!payload || typeof payload !== 'object') return null;
+  // Current payloads use the full IV. Accept the older zero-padded form too.
+  var encrypted = typeof payload.enc === 'string' && payload.enc;
+  var result = encrypted && (
+    decryptEnc(payload.enc, AES_IV + "'c") || decryptEnc(payload.enc, AES_IV)
+  );
+  if (encrypted && !result) {
     var dres = await fetch(DECRYPT_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -109,7 +113,7 @@ async function fetchOne(t, category) {
   else if (typeof merged.sources === 'string') file = merged.sources;
   else if (merged.sources && merged.sources.file) file = merged.sources.file;
   else if (Array.isArray(merged.sources) && merged.sources[0]) file = merged.sources[0].file || merged.sources[0].url || null;
-  if (!file) return null;
+  if (typeof file !== 'string' || !/^https?:\/\//i.test(file)) return null;
   var raw = Array.isArray(merged.tracks) ? merged.tracks : Array.isArray(merged.subtitles) ? merged.subtitles : [];
   var subs = [];
   raw.forEach(function (tr) {
