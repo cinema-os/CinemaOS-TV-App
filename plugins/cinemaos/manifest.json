@@ -1,6 +1,6 @@
 {
   "name": "CinemaOS Sources",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "CinemaOS on-device scrapers ported from the CinemaOS phone app",
   "author": "CinemaOS",
   "scrapers": [
@@ -22,7 +22,7 @@
       "id": "cinemaos-anikoto",
       "name": "CinemaOS \u00b7 Anikoto",
       "description": "Anikoto anime multi-server HLS (SUB / DUB / hard-sub)",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "filename": "cinemaos-anikoto.js",
       "supportedTypes": [
         "movie",

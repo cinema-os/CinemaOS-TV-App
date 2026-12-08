@@ -42,14 +42,14 @@ function encodeVrf(id) {
 function b64ToUtf8(b64) {
   try { return CryptoJS.enc.Base64.parse(b64).toString(CryptoJS.enc.Utf8); } catch (e) { return ''; }
 }
-function decryptEnc(enc) {
+function decryptEnc(enc, iv) {
   try {
     var b64 = String(enc).replace(/-/g, '+').replace(/_/g, '/');
     while (b64.length % 4) b64 += '=';
     var keyHex = '';
     for (var i = 0; i < 32; i++) keyHex += ('0' + (i < AES_KEY.length ? AES_KEY.charCodeAt(i) : 0).toString(16)).slice(-2);
     var dec = CryptoJS.AES.decrypt({ ciphertext: CryptoJS.enc.Base64.parse(b64) }, CryptoJS.enc.Hex.parse(keyHex), {
-      iv: CryptoJS.enc.Utf8.parse(AES_IV), mode: CryptoJS.mode.CBC, padding: CryptoJS.pad.Pkcs7
+      iv: CryptoJS.enc.Utf8.parse(iv), mode: CryptoJS.mode.CBC, padding: CryptoJS.pad.Pkcs7
     });
     return dec.toString(CryptoJS.enc.Utf8) || '';
   } catch (e) { return ''; }
@@ -254,9 +254,13 @@ async function decodeSource(data) {
     return '';
   }
   if (data.enc && typeof data.enc === 'string') {
-    var txt = decryptEnc(data.enc);
-    if (txt) {
-      try { cand = pick(JSON.parse(txt)); } catch (e) { cand = /^https?:/.test(txt) ? txt : ''; }
+    // Some servers use the full MegaPlay IV while older responses use zero padding.
+    var ivs = [AES_IV + "'c", AES_IV];
+    for (var i = 0; !cand && i < ivs.length; i++) {
+      var txt = decryptEnc(data.enc, ivs[i]);
+      if (txt) {
+        try { cand = pick(JSON.parse(txt)); } catch (e) { cand = /^https?:/.test(txt) ? txt : ''; }
+      }
     }
     if (!cand) {
       try {
