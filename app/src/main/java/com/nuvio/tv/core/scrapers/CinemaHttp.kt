@@ -157,11 +157,11 @@ class CinemaHttp @Inject constructor(baseClient: OkHttpClient) {
         return tmdbLock.withLock {
             tmdbCache[key]?.let { if (System.currentTimeMillis() - it.at < 600_000 && it.data != null) return@withLock it.data }
             val requestId = if (type == "movie") "movieData" else "tvData"
-            val ref = "https://cinemaos.tech/" + (if (type == "movie") "movie" else "tv") + "/" + id
+            val ref = "https://cinemaos.in/" + (if (type == "movie") "movie" else "tv") + "/" + id
             var data: JSONObject? = null
             for (attempt in 0 until 2) {
                 data = json(
-                    "https://cinemaos.tech/api/tmdb?requestID=$requestId&id=$id&language=en-US",
+                    "https://cinemaos.in/api/tmdb?requestID=$requestId&id=$id&language=en-US",
                     mapOf(
                         "Accept" to "*/*",
                         "Accept-Language" to "en-IN,en;q=0.9",

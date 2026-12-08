@@ -104,7 +104,7 @@ class CinemaOsAccountViewModel @Inject constructor(
             while (isActive && !manager.isSignedIn) {
                 val code = manager.startDeviceLogin().getOrNull()
                 if (code == null) {
-                    _ui.value = CinemaOsAccountUiState(error = "Cannot reach cinemaos.tech. Retrying...")
+                    _ui.value = CinemaOsAccountUiState(error = "Cannot reach cinemaos.in. Retrying...")
                     delay(5_000)
                     continue
                 }
@@ -205,9 +205,9 @@ internal fun CinemaOsAccountSettingsContent(
         SettingsDetailHeader(
             title = "CinemaOS Account",
             subtitle = if (signedInUser != null) {
-                "Your profile, and sync of Continue Watching and your Library with cinemaos.tech"
+                "Your profile, and sync of Continue Watching and your Library with cinemaos.in"
             } else {
-                "Sign in to sync Continue Watching and your Library with cinemaos.tech"
+                "Sign in to sync Continue Watching and your Library with cinemaos.in"
             }
         )
         if (signedInUser == null) {
@@ -397,7 +397,7 @@ private fun CinemaOsSignedOutPanel(
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
                     SignInStep(1, "Scan the QR code with your phone")
-                    SignInStep(2, "Or open cinemaos.tech/tv-login and type the code")
+                    SignInStep(2, "Or open cinemaos.in/tv-login and type the code")
                     SignInStep(3, "Approve the sign-in on the website")
                 }
                 if (code != null) {

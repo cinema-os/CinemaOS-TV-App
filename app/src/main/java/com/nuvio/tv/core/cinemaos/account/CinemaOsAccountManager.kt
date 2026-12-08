@@ -17,7 +17,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 object CinemaOsConfig {
-    const val SITE_BASE_URL = "https://cinemaos.tech"
+    const val SITE_BASE_URL = "https://cinemaos.in"
 
     /** Public Firebase web client key (same value as the website's lib/firebase.ts); not a secret. */
     const val FIREBASE_WEB_API_KEY = "AIzaSyAW0OmHCatRci3Qksp0ApnGEw0O3YdATlo"
@@ -63,8 +63,8 @@ class CinemaOsAccountManager @Inject constructor(
         DeviceCode(
             deviceCode = res.getString("deviceCode"),
             userCode = res.getString("userCode"),
-            verificationUrl = res.optString("verificationUrl", "${CinemaOsConfig.SITE_BASE_URL}/tv-login"),
-            verificationUrlComplete = res.getString("verificationUrlComplete"),
+            verificationUrl = "${CinemaOsConfig.SITE_BASE_URL}/tv-login",
+            verificationUrlComplete = "${CinemaOsConfig.SITE_BASE_URL}/tv-login?code=${res.getString("userCode")}",
             expiresInSec = res.optInt("expiresIn", 600),
             intervalSec = res.optInt("interval", 5).coerceAtLeast(1)
         )
