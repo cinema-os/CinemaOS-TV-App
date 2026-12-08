@@ -28,6 +28,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -70,6 +75,8 @@ fun ProvidersHomeRow(
     onProviderClick: (StreamingProvider) -> Unit,
     modifier: Modifier = Modifier,
     rowInset: androidx.compose.ui.unit.Dp = 48.dp,
+    onMoveDown: (() -> Unit)? = null,
+    onMoveUp: (() -> Unit)? = null,
     viewModel: ProvidersRowViewModel = hiltViewModel()
 ) {
     val logos by viewModel.logos.collectAsStateWithLifecycle()
@@ -105,10 +112,16 @@ fun ProvidersHomeRow(
                 color = Color.White
             )
         }
-        // Plain LazyRow like the other Home rows: no focusRestorer/focusGroup wrapper, so Up/Down leave
-        // the row through the Home list's normal focus search (the tile that opened a Provider page is
-        // refocused by the LaunchedEffect above).
+        // Up/Down are handled explicitly (onMoveUp/onMoveDown move focus to the neighbouring Home row).
         LazyRow(
+            modifier = Modifier.onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (event.key) {
+                    Key.DirectionDown -> onMoveDown?.let { it(); true } ?: false
+                    Key.DirectionUp -> onMoveUp?.let { it(); true } ?: false
+                    else -> false
+                }
+            },
             contentPadding = PaddingValues(horizontal = rowInset, vertical = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {

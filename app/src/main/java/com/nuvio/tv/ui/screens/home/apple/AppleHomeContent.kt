@@ -3,6 +3,11 @@ package com.nuvio.tv.ui.screens.home.apple
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.launch
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -170,6 +175,9 @@ fun AppleHomeContent(
 ) {
     val background = NuvioTheme.colors.Background
     val listState = rememberLazyListState()
+    val homeScope = androidx.compose.runtime.rememberCoroutineScope()
+    val rowAboveProvidersRequester = remember { FocusRequester() }
+    val rowBelowProvidersRequester = remember { FocusRequester() }
 
     // Rows in the user's configured order (catalog ordering/visibility is applied upstream).
     val homeRowList = remember(uiState.homeRows, uiState.catalogRows) {
@@ -390,6 +398,11 @@ fun AppleHomeContent(
             // Providers row sits after the first PROVIDERS_ROW_POSITION home rows.
             val rowsBeforeProviders = if (onNavigateToProvider != null) homeRowList.take(PROVIDERS_ROW_POSITION) else homeRowList
             val rowsAfterProviders = if (onNavigateToProvider != null) homeRowList.drop(PROVIDERS_ROW_POSITION) else emptyList()
+            // Up/Down from the Providers row go straight to the row above/below (scrolled into view first), so they
+            // never depend on focus search from the wide provider tiles.
+            val providersRowIndex = (if (uiState.continueWatchingEnabled && cwItems.isNotEmpty()) 1 else 0) +
+                (if (uiState.continueWatchingEnabled && upcomingItems.isNotEmpty()) 1 else 0) +
+                rowsBeforeProviders.size
             appleHomeRows(
                 rows = rowsBeforeProviders,
                 viewModel = viewModel,
@@ -399,13 +412,33 @@ fun AppleHomeContent(
                 onNavigateToDetail = onNavigateToDetail,
                 onCatalogItemLongPress = onCatalogItemLongPress,
                 onNavigateToFolderDetail = onNavigateToFolderDetail,
-                onRowFocus = { rowFocus = it }
+                onRowFocus = { rowFocus = it },
+                edgeRowRequester = rowAboveProvidersRequester,
+                edgeIsLast = true
             )
             if (onNavigateToProvider != null) {
                 item(key = "cinemaos_providers_row", contentType = "providersRow") {
                     com.nuvio.tv.ui.screens.providers.ProvidersHomeRow(
                         onProviderClick = { provider -> onNavigateToProvider(provider.id, provider.name) },
-                        rowInset = RowInset
+                        rowInset = RowInset,
+                        onMoveDown = if (rowsAfterProviders.isEmpty()) null else {
+                            {
+                                homeScope.launch {
+                                    listState.animateScrollToItem(providersRowIndex + 1)
+                                    withFrameNanos { }
+                                    runCatching { rowBelowProvidersRequester.requestFocus() }
+                                }
+                            }
+                        },
+                        onMoveUp = if (rowsBeforeProviders.isEmpty()) null else {
+                            {
+                                homeScope.launch {
+                                    listState.animateScrollToItem((providersRowIndex - 1).coerceAtLeast(0))
+                                    withFrameNanos { }
+                                    runCatching { rowAboveProvidersRequester.requestFocus() }
+                                }
+                            }
+                        }
                     )
                 }
             }
@@ -418,7 +451,9 @@ fun AppleHomeContent(
                 onNavigateToDetail = onNavigateToDetail,
                 onCatalogItemLongPress = onCatalogItemLongPress,
                 onNavigateToFolderDetail = onNavigateToFolderDetail,
-                onRowFocus = { rowFocus = it }
+                onRowFocus = { rowFocus = it },
+                edgeRowRequester = rowBelowProvidersRequester,
+                edgeIsLast = false
             )
         }
 
@@ -472,6 +507,7 @@ fun AppleHomeContent(
 }
 
 /** Home rows after Continue Watching: catalogs and collections, in the user's order. */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 private fun LazyListScope.appleHomeRows(
     rows: List<HomeRow>,
     viewModel: HomeViewModel,
@@ -481,8 +517,11 @@ private fun LazyListScope.appleHomeRows(
     onNavigateToDetail: (String, String, String) -> Unit,
     onCatalogItemLongPress: (MetaPreview, String) -> Unit,
     onNavigateToFolderDetail: (String, String) -> Unit,
-    onRowFocus: (HeroDisplay) -> Unit
+    onRowFocus: (HeroDisplay) -> Unit,
+    edgeRowRequester: FocusRequester? = null,
+    edgeIsLast: Boolean = false
 ) {
+    val edgeRow = if (edgeIsLast) rows.lastOrNull() else rows.firstOrNull()
     items(
         items = rows,
         key = {
@@ -494,6 +533,10 @@ private fun LazyListScope.appleHomeRows(
         },
         contentType = { if (it is HomeRow.CollectionRow) "collectionRow" else "catalogRow" }
     ) { homeRow ->
+        val edgeModifier = if (edgeRowRequester != null && homeRow === edgeRow) {
+            Modifier.focusRequester(edgeRowRequester).focusRestorer()
+        } else Modifier
+        Box(modifier = edgeModifier) {
         when (homeRow) {
             is HomeRow.Catalog -> {
                 val row = homeRow.row
@@ -521,6 +564,7 @@ private fun LazyListScope.appleHomeRows(
                 onFocused = onRowFocus
             )
             is HomeRow.PlaceholderCatalog -> Unit
+        }
         }
     }
 }

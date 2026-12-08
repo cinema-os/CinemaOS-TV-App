@@ -1,6 +1,8 @@
 package com.nuvio.tv.updater
 
+import android.content.Context
 import com.nuvio.tv.BuildConfig
+import dagger.hilt.android.qualifiers.ApplicationContext
 import com.nuvio.tv.data.remote.api.GitHubReleaseApi
 import com.nuvio.tv.updater.model.AppUpdate
 import javax.inject.Inject
@@ -11,8 +13,11 @@ internal class NoEligibleUpdateException(channel: UpdateChannel) :
 
 @Singleton
 class UpdateRepository @Inject constructor(
-    private val gitHubReleaseApi: GitHubReleaseApi
+    private val gitHubReleaseApi: GitHubReleaseApi,
+    @ApplicationContext private val context: Context
 ) {
+    // Which APK this install came from (an ABI name, or null for the universal APK); read once.
+    private val installedAbi: String? by lazy { AbiSelector.installedApkAbi(context) }
 
     suspend fun getLatestUpdate(channel: UpdateChannel): Result<AppUpdate> {
         return runCatching {
@@ -38,7 +43,7 @@ class UpdateRepository @Inject constructor(
             val releaseWithAsset = ReleaseSelector
                 .eligibleReleases(releases, channel)
                 .firstNotNullOfOrNull { release ->
-                    AbiSelector.chooseBestApkAsset(release.assets)?.let { asset ->
+                    AbiSelector.chooseBestApkAsset(release.assets, installedAbi)?.let { asset ->
                         release to asset
                     }
                 }
