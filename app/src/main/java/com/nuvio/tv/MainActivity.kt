@@ -1214,15 +1214,6 @@ open class MainActivity : ComponentActivity() {
                                     iconRes = R.raw.sidebar_library
                                 )
                             )
-                            if (!hideCalendar) {
-                                add(
-                                    DrawerItem(
-                                        route = Screen.Calendar.route,
-                                        label = strNavCalendar,
-                                        icon = Icons.Default.CalendarMonth
-                                    )
-                                )
-                            }
                             add(
                                 DrawerItem(
                                     route = Screen.Settings.route,
