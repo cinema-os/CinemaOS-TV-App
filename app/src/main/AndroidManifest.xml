@@ -40,7 +40,7 @@
     <application
         android:name=".NuvioApplication"
         android:allowBackup="false"
-        android:banner="@mipmap/banner"
+        android:banner="@drawable/tv_banner"
         android:icon="@mipmap/ic_launcher"
         android:label="CinemaOS"
         android:largeHeap="true"
@@ -113,7 +113,7 @@
 
         <activity
             android:name=".launcher.AppIconDefault"
-            android:banner="@mipmap/banner"
+            android:banner="@drawable/tv_banner"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboard|keyboardHidden|navigation|layoutDirection|fontScale|locale"
             android:enabled="true"
             android:exported="true"
@@ -134,7 +134,7 @@
              they never show a second icon, they only answer explicit launches. -->
         <activity
             android:name=".launcher.AppIconArcticBlue"
-            android:banner="@mipmap/banner"
+            android:banner="@drawable/tv_banner"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboard|keyboardHidden|navigation|layoutDirection|fontScale|locale"
             android:enabled="true"
             android:exported="true"
@@ -144,7 +144,7 @@
             android:theme="@style/Theme.MyApplication.Launcher" />
         <activity
             android:name=".launcher.AppIconEmerald"
-            android:banner="@mipmap/banner"
+            android:banner="@drawable/tv_banner"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboard|keyboardHidden|navigation|layoutDirection|fontScale|locale"
             android:enabled="true"
             android:exported="true"
@@ -154,7 +154,7 @@
             android:theme="@style/Theme.MyApplication.Launcher" />
         <activity
             android:name=".launcher.AppIconRoseGold"
-            android:banner="@mipmap/banner"
+            android:banner="@drawable/tv_banner"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboard|keyboardHidden|navigation|layoutDirection|fontScale|locale"
             android:enabled="true"
             android:exported="true"
@@ -164,7 +164,7 @@
             android:theme="@style/Theme.MyApplication.Launcher" />
         <activity
             android:name=".launcher.AppIconCopper"
-            android:banner="@mipmap/banner"
+            android:banner="@drawable/tv_banner"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboard|keyboardHidden|navigation|layoutDirection|fontScale|locale"
             android:enabled="true"
             android:exported="true"
@@ -174,7 +174,7 @@
             android:theme="@style/Theme.MyApplication.Launcher" />
         <activity
             android:name=".launcher.AppIconGraphite"
-            android:banner="@mipmap/banner"
+            android:banner="@drawable/tv_banner"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboard|keyboardHidden|navigation|layoutDirection|fontScale|locale"
             android:enabled="true"
             android:exported="true"
