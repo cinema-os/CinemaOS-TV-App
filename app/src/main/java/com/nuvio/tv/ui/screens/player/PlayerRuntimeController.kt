@@ -713,6 +713,7 @@ class PlayerRuntimeController(
     internal var mpvErrorRecoveryArmed: Boolean = false
     internal var mpvFallbackUserAgentRetried: Boolean = false
     internal var mpvLastRequestedStartPositionMs: Long = 0L
+    internal var mpvLastRequestedStartPercent: Float? = null
     internal var mpvStableProgressResetJob: Job? = null
     @Volatile internal var mpvLastErrorLogLine: String? = null
     internal val mpvErrorHandlingInProgress = AtomicBoolean(false)
@@ -739,6 +740,7 @@ class PlayerRuntimeController(
     internal var pendingResumeProgress: WatchProgress? = null
     /** Resume position (ms) from which saving is held back until playback runs 5 s past it. */
     internal var resumeSaveFloorMs: Long = 0L
+    internal var heldPercentResumeFrameRelease: (() -> Unit)? = null
     internal var hasRetriedCurrentStreamAfter416: Boolean = false
     internal var isReleasingPlayer: Boolean = false
     internal var cachedDecoderPriority: Int = 1
