@@ -100,7 +100,7 @@ async function resolveTargets(tmdbId, mediaType, season, episode) {
       if (!e || !(e.kitsu || e.anilist || e.myanimelist)) return;
       if (mediaType === 'movie') {
         if (e.media === 'MOVIE') out.push({ mal: e.myanimelist, anilist: e.anilist, kitsu: e.kitsu, episode: 1 });
-      } else if ((e.media === 'TV' || e.media === 'ONA') && e['themoviedb-season'] === s) {
+      } else if ((e.media === 'TV' || e.media === 'ONA') && (e['themoviedb-season'] === s || (e['themoviedb-season'] == null && s === 1))) {
         out.push({ mal: e.myanimelist, anilist: e.anilist, kitsu: e.kitsu, episode: ep });
       }
     });

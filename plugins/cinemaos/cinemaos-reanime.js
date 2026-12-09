@@ -38,7 +38,7 @@ async function resolveTargets(tmdbId, mediaType, season, episode) {
     list.forEach(function (e) {
       if (!e || !e.anilist) return;
       if (mediaType === 'movie') { if (e.media === 'MOVIE') out.push({ anilist: e.anilist, episode: 1 }); }
-      else if ((e.media === 'TV' || e.media === 'ONA') && e['themoviedb-season'] === s) out.push({ anilist: e.anilist, episode: ep });
+      else if ((e.media === 'TV' || e.media === 'ONA') && (e['themoviedb-season'] === s || (e['themoviedb-season'] == null && s === 1))) out.push({ anilist: e.anilist, episode: ep });
     });
     return out;
   }
