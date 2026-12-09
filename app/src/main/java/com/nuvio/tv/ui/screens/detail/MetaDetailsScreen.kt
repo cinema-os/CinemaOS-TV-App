@@ -1433,6 +1433,11 @@ private fun MetaDetailsContent(
         }
     }
     val selectedSeasonFocusRequester = remember { FocusRequester() }
+    val episodeFilterFocusRequester = remember { FocusRequester() }
+    val showEpisodeFilter = episodesForSeason.isNotEmpty() && (
+        episodesForSeason.size >= 30 ||
+            com.nuvio.tv.ui.components.ProviderContentFilter.isAnimeContent(meta.type, meta.id, meta.genres.joinToString(","))
+        )
     val rangePillsFocusRequester = remember { FocusRequester() }
     var rangePillsVisible by remember { mutableStateOf(false) }
     val heroPlayButtonFocusRequester = remember { FocusRequester() }
@@ -2678,7 +2683,11 @@ private fun MetaDetailsContent(
                             onSeasonLongPress = { seasonOptionsDialogSeason = it },
                             selectedTabFocusRequester = selectedSeasonFocusRequester,
                             upFocusRequester = heroPlayFocusRequester,
-                            downFocusRequester = if (rangePillsVisible) rangePillsFocusRequester else seasonDownFocusRequester,
+                            downFocusRequester = when {
+                                showEpisodeFilter -> episodeFilterFocusRequester
+                                rangePillsVisible -> rangePillsFocusRequester
+                                else -> seasonDownFocusRequester
+                            },
                             isFocusEnabled = pendingRestoreType != RestoreTarget.EPISODE,
                             posterStyle = seasonPosterStyle
                         )
@@ -2698,6 +2707,7 @@ private fun MetaDetailsContent(
                     }
                     Box(modifier = Modifier.bringIntoViewResponder(episodeRowStayVerticalResponder)) {
                         EpisodesRow(
+                            episodeFilterFocusRequester = episodeFilterFocusRequester.takeIf { showEpisodeFilter },
                             rangePillsFocusRequester = rangePillsFocusRequester,
                             onRangePillsVisibleChanged = { rangePillsVisible = it },
                             episodes = episodesForSeason,

@@ -1,5 +1,13 @@
 package com.nuvio.tv.ui.screens.detail
 
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
 import com.nuvio.tv.ui.util.isRtlLayout
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -14,7 +22,6 @@ import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -529,9 +536,21 @@ fun EpisodesRow(
     windowResetKey: String? = null,
     rangePillsFocusRequester: FocusRequester = remember { FocusRequester() },
     onRangePillsVisibleChanged: (Boolean) -> Unit = {},
-    ratingMedia: (Video) -> TrackingMediaReference? = { null }
+    ratingMedia: (Video) -> TrackingMediaReference? = { null },
+    episodeFilterFocusRequester: FocusRequester? = null
 ) {
-    val allEpisodes = remember(episodes) { episodes.distinctBy { it.id } }
+    var filter by rememberSaveable(selectedSeason) { mutableStateOf("") }
+    var editingFilter by remember { mutableStateOf(false) }
+    val allEpisodes = remember(episodes, filter, episodeFilterFocusRequester) {
+        val unique = episodes.distinctBy { it.id }
+        val query = filter.trim()
+        if (query.isEmpty() || episodeFilterFocusRequester == null) unique else {
+            val number = query.toIntOrNull()
+            unique.filter { episode ->
+                if (number != null) episode.episode == number else episode.title.orEmpty().contains(query, ignoreCase = true)
+            }
+        }
+    }
     // Long absolute-numbered series (anime): page the list into ranges of EPISODE_RANGE_SIZE.
     val rangeCount = (allEpisodes.size + EPISODE_RANGE_SIZE - 1) / EPISODE_RANGE_SIZE
     val showRanges = allEpisodes.size > EPISODE_RANGE_SIZE
@@ -545,7 +564,7 @@ fun EpisodesRow(
     val currentOnRangePillsVisibleChanged by rememberUpdatedState(onRangePillsVisibleChanged)
     LaunchedEffect(showRanges) { currentOnRangePillsVisibleChanged(showRanges) }
     DisposableEffect(Unit) { onDispose { currentOnRangePillsVisibleChanged(false) } }
-    val episodeUpFocusRequester = if (showRanges) rangePillsFocusRequester else upFocusRequester
+    val episodeUpFocusRequester = if (showRanges) rangePillsFocusRequester else episodeFilterFocusRequester ?: upFocusRequester
     val dedupedEpisodes = remember(allEpisodes, selectedRange, showRanges) {
         if (!showRanges) allEpisodes
         else allEpisodes.drop(selectedRange.coerceIn(0, rangeCount - 1) * EPISODE_RANGE_SIZE).take(EPISODE_RANGE_SIZE)
@@ -583,7 +602,10 @@ fun EpisodesRow(
     LaunchedEffect(restoreFocusToken, restoreEpisodeId, dedupedEpisodes) {
         if (restoreFocusToken <= 0 || restoreEpisodeId.isNullOrBlank()) return@LaunchedEffect
         if (dedupedEpisodes.none { it.id == restoreEpisodeId }) {
-            if (dedupedEpisodes.isEmpty()) return@LaunchedEffect
+            if (dedupedEpisodes.isEmpty()) {
+                onRestoreFocusHandled()
+                return@LaunchedEffect
+            }
             delay(EPISODE_RESTORE_FALLBACK_MS)
             if (dedupedEpisodes.none { it.id == restoreEpisodeId }) {
                 onRestoreFocusHandled()
@@ -659,6 +681,60 @@ fun EpisodesRow(
     }
 
     Column {
+    if (episodeFilterFocusRequester != null) {
+        val filterLabel = stringResource(R.string.episodes_filter_label)
+        Row(
+            modifier = Modifier.fillMaxWidth()
+                .padding(horizontal = cardMetrics.rowHorizontalPadding, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = if (selectedSeason == 0) stringResource(R.string.episodes_specials)
+                    else stringResource(R.string.episodes_season, selectedSeason),
+                style = MaterialTheme.typography.titleLarge,
+                color = NuvioTheme.colors.TextPrimary
+            )
+            val shape = RoundedCornerShape(50)
+            Card(
+                onClick = { editingFilter = true },
+                modifier = Modifier.focusRequester(episodeFilterFocusRequester).focusProperties {
+                    upFocusRequester?.let { up = it }
+                    val below = if (showRanges) rangePillsFocusRequester else {
+                        dedupedEpisodes.firstOrNull()?.let { episodeFocusRequesters[it.id] } ?: downFocusRequester
+                    }
+                    below?.let { down = it }
+                },
+                shape = CardDefaults.shape(shape = shape),
+                scale = CardDefaults.scale(focusedScale = 1.03f),
+                border = CardDefaults.border(focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = shape)),
+                colors = CardDefaults.colors(
+                    containerColor = Color.White.copy(alpha = 0.08f),
+                    focusedContainerColor = Color.White.copy(alpha = 0.16f)
+                )
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Default.Search, null, Modifier.size(18.dp), tint = Color.White)
+                    Text(filter.ifBlank { filterLabel }, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White)
+                }
+            }
+        }
+        if (allEpisodes.isEmpty()) {
+            Text(
+                stringResource(R.string.episodes_filter_empty),
+                modifier = Modifier.padding(horizontal = cardMetrics.rowHorizontalPadding, vertical = 12.dp),
+                color = NuvioTheme.colors.TextPrimary
+            )
+        }
+        if (editingFilter) {
+            val close = { editingFilter = false }
+            EpisodeFilterDialog(filter, { filter = it }, close)
+        }
+    }
     if (showRanges) {
         LazyRow(
             state = pillListState,
@@ -677,7 +753,7 @@ fun EpisodesRow(
                     modifier = Modifier
                         .then(if (isSelected) Modifier.focusRequester(rangePillsFocusRequester) else Modifier)
                         .focusProperties {
-                            upFocusRequester?.let { up = it }
+                            (episodeFilterFocusRequester ?: upFocusRequester)?.let { up = it }
                             val firstId = allEpisodes.getOrNull(r * EPISODE_RANGE_SIZE)?.id
                             val req = if (r == selectedRange && firstId != null) episodeFocusRequesters[firstId] else null
                             if (req != null) down = req
@@ -872,6 +948,52 @@ fun EpisodesRow(
             },
             ratingMedia = ratingMedia(selectedEpisode)
         )
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun EpisodeFilterDialog(value: String, onValueChange: (String) -> Unit, onClose: () -> Unit) {
+    val requester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val title = stringResource(R.string.episodes_filter_label)
+    val shape = RoundedCornerShape(50)
+    NuvioDialog(onDismiss = onClose, title = title) {
+        LaunchedEffect(Unit) {
+            requester.requestFocus()
+            withFrameNanos { }
+            keyboard?.show()
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
+            cursorBrush = SolidColor(Color.White),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = {
+                keyboard?.hide()
+                onClose()
+            }),
+            modifier = Modifier.fillMaxWidth().focusRequester(requester),
+            decorationBox = { input ->
+                Box(
+                    Modifier.fillMaxWidth().clip(shape).background(Color.White.copy(alpha = 0.12f))
+                        .border(1.dp, Color.White, shape).padding(horizontal = 16.dp, vertical = 12.dp)
+                ) {
+                    if (value.isEmpty()) Text(title, color = Color.White.copy(alpha = 0.6f))
+                    input()
+                }
+            }
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { onValueChange(""); requester.requestFocus(); keyboard?.show() }) {
+                Text(stringResource(R.string.action_clear))
+            }
+            Button(onClick = { keyboard?.hide(); onClose() }) {
+                Text(stringResource(R.string.episodes_filter_done))
+            }
+        }
     }
 }
 
