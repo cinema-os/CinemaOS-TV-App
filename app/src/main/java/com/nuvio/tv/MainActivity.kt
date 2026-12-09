@@ -1131,13 +1131,15 @@ open class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    val rootRoutes = remember(discoverLocation, hideCalendar) {
+                    val showMyShowsCalendar by layoutPreferenceDataStore.showMyShowsCalendar.collectAsState(initial = false)
+                    val rootRoutes = remember(discoverLocation, hideCalendar, showMyShowsCalendar) {
                         buildSet {
                             add(Screen.Home.route)
                             add(Screen.Anime.route)
                             add(Screen.Sports.route)
                             add(Screen.Search.route)
                             add(Screen.Library.route)
+                            if (showMyShowsCalendar) add(Screen.MyShowsCalendar.route)
                             if (!hideCalendar) {
                                 add(Screen.Calendar.route)
                             }
@@ -1154,6 +1156,7 @@ open class MainActivity : ComponentActivity() {
                     val strNavSports = stringResource(R.string.nav_sports)
                     val strNavSearch = stringResource(R.string.nav_search)
                     val strNavLibrary = stringResource(R.string.nav_library)
+                    val strNavMyShowsCalendar = stringResource(R.string.cinemaos_my_shows_calendar_shortcut)
                     val strNavCalendar = stringResource(R.string.nav_calendar)
                     val strNavSettings = stringResource(R.string.nav_settings)
                     val drawerItems = remember(
@@ -1164,6 +1167,8 @@ open class MainActivity : ComponentActivity() {
                         strNavSearch,
                         strNavLibrary,
                         strNavCalendar,
+                        strNavMyShowsCalendar,
+                        showMyShowsCalendar,
                         strNavSettings,
                         discoverLocation,
                         hiddenNavigationPages,
@@ -1214,6 +1219,15 @@ open class MainActivity : ComponentActivity() {
                                     iconRes = R.raw.sidebar_library
                                 )
                             )
+                            if (showMyShowsCalendar) {
+                                add(
+                                    DrawerItem(
+                                        route = Screen.MyShowsCalendar.route,
+                                        label = strNavMyShowsCalendar,
+                                        icon = Icons.Default.CalendarMonth,
+                                    )
+                                )
+                            }
                             add(
                                 DrawerItem(
                                     route = Screen.Settings.route,

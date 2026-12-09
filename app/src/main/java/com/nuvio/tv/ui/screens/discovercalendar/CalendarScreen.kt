@@ -109,9 +109,13 @@ fun CalendarScreen(
      */
     embedded: Boolean = false,
     upRequester: FocusRequester? = null,
-    entryRequester: FocusRequester? = null
+    entryRequester: FocusRequester? = null,
+    openMyShows: Boolean = false
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(openMyShows) {
+        if (openMyShows) viewModel.setMyShowsOnly(true)
+    }
     val contentFocusRequester = if (embedded) (entryRequester ?: remember { FocusRequester() }) else LocalContentFocusRequester.current
     val sidebarExpanded = LocalSidebarExpanded.current
 

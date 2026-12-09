@@ -74,25 +74,26 @@ class CalendarRepository @Inject constructor(
 ) {
     private data class Timed<T>(val value: T, val at: Long)
 
-    private val monthCache = ConcurrentHashMap<String, Timed<List<CalendarEntry>>>()
+    private data class MonthKey(val month: YearMonth, val sources: List<CalendarSource>, val myShows: Boolean)
+    private val monthCache = ConcurrentHashMap<MonthKey, Timed<List<CalendarEntry>>>()
     private val tvCache = ConcurrentHashMap<Int, Timed<CinemaosTvAiringDetails?>>()
     private val seasonCache = ConcurrentHashMap<String, Timed<List<TmdbEpisode>>>()
     private val movieCache = ConcurrentHashMap<Int, Timed<CinemaosMovieReleaseDetails?>>()
 
     val isAvailable: Boolean get() = BuildConfig.TMDB_API_KEY.isNotBlank()
 
-    fun cached(month: YearMonth, sources: List<CalendarSource>): List<CalendarEntry>? =
-        monthCache[cacheKey(month, sources)]?.takeIf { fresh(it.at, MONTH_TTL_MS) }?.value
+    fun cached(month: YearMonth, sources: List<CalendarSource>, myShows: Boolean): List<CalendarEntry>? =
+        monthCache[MonthKey(month, sources, myShows)]?.takeIf { fresh(it.at, MONTH_TTL_MS) }?.value
 
-    suspend fun loadMonth(month: YearMonth, sources: List<CalendarSource>): List<CalendarEntry> {
+    suspend fun loadMonth(month: YearMonth, sources: List<CalendarSource>, myShows: Boolean = false): List<CalendarEntry> {
         if (!isAvailable) return emptyList()
-        val key = cacheKey(month, sources)
+        val key = MonthKey(month, sources, myShows)
         monthCache[key]?.takeIf { fresh(it.at, MONTH_TTL_MS) }?.let { return it.value }
         val entries = withContext(Dispatchers.IO) {
             val gate = Semaphore(MAX_CONCURRENT)
             coroutineScope {
-                val discoverJob = async { discoverEntries(month, gate) }
-                val library = sources.map { source ->
+                val discoverJob = if (myShows) null else async { discoverEntries(month, gate) }
+                val library = sources.filter { !myShows || it.isSeries }.map { source ->
                     async {
                         gate.withPermit {
                             guarded("library ${source.id}") {
@@ -102,7 +103,7 @@ class CalendarRepository @Inject constructor(
                     }
                 }.awaitAll().flatten()
                 val owned = library.mapNotNull { e -> e.tmdbId?.let { "${e.isMovie}:$it" } }.toHashSet()
-                val discovered = discoverJob.await().filter { e -> "${e.isMovie}:${e.tmdbId}" !in owned }
+                val discovered = discoverJob?.await().orEmpty().filter { e -> "${e.isMovie}:${e.tmdbId}" !in owned }
                 library + discovered
             }
         }.sortedWith(
@@ -111,6 +112,7 @@ class CalendarRepository @Inject constructor(
                 .thenBy { it.isMovie }
                 .thenBy { it.title.lowercase() }
         )
+        monthCache.entries.removeAll { !fresh(it.value.at, MONTH_TTL_MS) }
         monthCache[key] = Timed(entries, System.currentTimeMillis())
         return entries
     }
@@ -238,12 +240,24 @@ class CalendarRepository @Inject constructor(
 
         val lastAired = details.lastAirDate?.let(::parseDate)
         val next = details.nextEpisodeToAir
-        // Nothing upcoming and nothing aired since this month began: the show cannot appear here.
-        if (next == null && (lastAired == null || lastAired.isBefore(monthStart))) return emptyList()
+        if (details.status in setOf("Ended", "Canceled") && lastAired?.isBefore(monthStart) == true) return emptyList()
 
-        val seasons = listOfNotNull(details.lastEpisodeToAir?.seasonNumber, next?.seasonNumber)
-            .filter { it > 0 }
-            .distinct()
+        val byStart = details.seasons.orEmpty().mapNotNull { season ->
+            val number = season.seasonNumber?.takeIf { it > 0 } ?: return@mapNotNull null
+            val date = season.airDate?.let(::parseDate) ?: return@mapNotNull null
+            number to date
+        }
+        val seasons = buildSet {
+            byStart.filter { (_, date) -> date <= monthStart }.maxOfOrNull { it.first }?.let(::add)
+            byStart.filter { (_, date) -> date in monthStart..monthEnd }.forEach { add(it.first) }
+            if (lastAired != null && lastAired in monthStart..monthEnd) {
+                details.lastEpisodeToAir?.seasonNumber?.takeIf { it > 0 }?.let(::add)
+            }
+            val upcomingDate = next?.airDate?.let(::parseDate)
+            if (upcomingDate != null && upcomingDate in monthStart..monthEnd) {
+                next?.seasonNumber?.takeIf { it > 0 }?.let(::add)
+            }
+        }.sorted().takeLast(3)
         if (seasons.isEmpty()) return emptyList()
 
         val poster = source.poster?.takeIf { it.isNotBlank() } ?: tmdbImage(details.posterPath, "w342")
@@ -333,9 +347,6 @@ class CalendarRepository @Inject constructor(
         movieCache[tmdbId] = Timed(body, System.currentTimeMillis())
         return body
     }
-
-    private fun cacheKey(month: YearMonth, sources: List<CalendarSource>): String =
-        "$month|${sources.map { it.id }.sorted().hashCode()}"
 
     private fun fresh(at: Long, ttl: Long) = System.currentTimeMillis() - at < ttl
 

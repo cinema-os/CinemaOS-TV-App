@@ -49,6 +49,7 @@ import com.nuvio.tv.ui.screens.home.HomeScreen
 import com.nuvio.tv.ui.screens.addon.AddonManagerScreen
 import com.nuvio.tv.ui.screens.addon.CatalogOrderScreen
 import com.nuvio.tv.ui.screens.calendar.CalendarScreen
+import com.nuvio.tv.ui.screens.discovercalendar.CalendarScreen as ReleaseCalendarScreen
 import com.nuvio.tv.ui.screens.library.LibraryScreen
 import com.nuvio.tv.ui.screens.player.PlayerExitReason
 import com.nuvio.tv.ui.screens.player.PlayerScreen
@@ -147,7 +148,7 @@ private fun PlaybackNavHost(
     fun isRootRoute(route: String): Boolean =
         route == Screen.Home.route || route == Screen.Search.route || route == Screen.Library.route ||
             route == Screen.Settings.route || route == Screen.Discover.route || route == Screen.Anime.route ||
-            route == Screen.Sports.route || route == Screen.Calendar.route
+            route == Screen.Sports.route || route == Screen.Calendar.route || route == Screen.MyShowsCalendar.route
 
     fun isPlayerToStream(from: String, to: String): Boolean {
         return from.startsWith("player/") && to.startsWith("stream/")
@@ -1376,6 +1377,15 @@ private fun PlaybackNavHost(
                             heroBackdropUrl = heroBackdrop
                         )
                     )
+                }
+            )
+        }
+
+        rootComposable(Screen.MyShowsCalendar.route, withTopInset = false) {
+            ReleaseCalendarScreen(
+                openMyShows = true,
+                onNavigateToDetail = { id, type, addonBaseUrl ->
+                    navController.navigate(Screen.Detail.createRoute(id, type, addonBaseUrl))
                 }
             )
         }

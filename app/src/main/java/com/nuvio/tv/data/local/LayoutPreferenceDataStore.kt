@@ -124,6 +124,8 @@ class LayoutPreferenceDataStore @Inject constructor(
     private val calendarViewModeKey = stringPreferencesKey("calendar_view_mode")
     private val showUnairedNextUpKey = booleanPreferencesKey("show_unaired_next_up")
     private val showPremieresInCwKey = booleanPreferencesKey("show_premieres_in_cw")
+    private val calendarMyShowsKey = booleanPreferencesKey("calendar_my_shows")
+    private val showMyShowsCalendarKey = booleanPreferencesKey("show_my_shows_calendar")
     private val hideCalendarKey = booleanPreferencesKey("hide_calendar")
     private val nextUpFromFurthestEpisodeKey = booleanPreferencesKey("next_up_from_furthest_episode")
     private val blurContinueWatchingNextUpKey = booleanPreferencesKey("blur_continue_watching_next_up")
@@ -427,6 +429,9 @@ class LayoutPreferenceDataStore @Inject constructor(
     val showPremieresInCw: Flow<Boolean> = profileFlow { prefs ->
         prefs[showPremieresInCwKey] ?: true
     }
+
+    val calendarMyShows: Flow<Boolean> = profileFlow { it[calendarMyShowsKey] ?: false }
+    val showMyShowsCalendar: Flow<Boolean> = profileFlow { it[showMyShowsCalendarKey] ?: false }
 
     val hideCalendar: Flow<Boolean> = profileFlow { prefs ->
         prefs[hideCalendarKey] ?: false
@@ -899,6 +904,14 @@ class LayoutPreferenceDataStore @Inject constructor(
         store().edit { prefs ->
             prefs[showPremieresInCwKey] = enabled
         }
+    }
+
+    suspend fun setCalendarMyShows(enabled: Boolean) {
+        store().edit { it[calendarMyShowsKey] = enabled }
+    }
+
+    suspend fun setShowMyShowsCalendar(enabled: Boolean) {
+        store().edit { it[showMyShowsCalendarKey] = enabled }
     }
 
     suspend fun setHideCalendar(hidden: Boolean) {

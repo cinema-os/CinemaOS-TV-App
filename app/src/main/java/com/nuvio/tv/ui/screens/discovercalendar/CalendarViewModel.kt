@@ -5,6 +5,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nuvio.tv.data.local.LayoutPreferenceDataStore
 import com.nuvio.tv.domain.model.LibraryEntry
 import com.nuvio.tv.domain.model.WatchProgress
 import com.nuvio.tv.domain.repository.LibraryRepository
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -51,7 +53,8 @@ class CalendarViewModel @Inject constructor(
     private val repository: CalendarRepository,
     libraryRepository: LibraryRepository,
     watchProgressRepository: WatchProgressRepository,
-    private val savedStateHandle: SavedStateHandle
+    private val savedStateHandle: SavedStateHandle,
+    private val layoutPreferences: LayoutPreferenceDataStore
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -69,26 +72,22 @@ class CalendarViewModel @Inject constructor(
 
     private var sources: List<CalendarSource>? = null
     private var loadJob: Job? = null
-    private var rawEntries: List<CalendarEntry> = emptyList()
-
-    private fun visibleByDate(): Map<LocalDate, List<CalendarEntry>> =
-        (if (_uiState.value.myShowsOnly) rawEntries.filter { it.fromLibrary && !it.isMovie } else rawEntries)
-            .groupBy { it.date }
-
     fun setMyShowsOnly(enabled: Boolean) {
-        if (_uiState.value.myShowsOnly == enabled) return
         savedStateHandle[KEY_MY_SHOWS] = enabled
-        _uiState.update { it.copy(myShowsOnly = enabled) }
-        _uiState.update { it.copy(entriesByDate = visibleByDate()) }
+        viewModelScope.launch { layoutPreferences.setCalendarMyShows(enabled) }
+        if (_uiState.value.myShowsOnly == enabled) return
+        _uiState.update { it.copy(myShowsOnly = enabled, entriesByDate = emptyMap(), isLoading = true) }
+        load()
     }
 
     init {
         viewModelScope.launch {
+            val savedMode = layoutPreferences.calendarMyShows.first()
+            _uiState.update { it.copy(myShowsOnly = savedStateHandle.get<Boolean>(KEY_MY_SHOWS) ?: savedMode) }
             combine(
                 libraryRepository.libraryItems.onStart { emit(emptyList()) }.catch { emit(emptyList()) },
-                watchProgressRepository.continueWatching.onStart { emit(emptyList()) }.catch { emit(emptyList()) },
-                watchProgressRepository.observeNextUpSeeds().onStart { emit(emptyList()) }.catch { emit(emptyList()) }
-            ) { library, cw, seeds -> buildSources(library, cw + seeds) }
+                watchProgressRepository.allProgress.onStart { emit(emptyList()) }.catch { emit(emptyList()) }
+            ) { library, progress -> buildSources(library, progress) }
                 .debounce(SOURCE_DEBOUNCE_MS)
                 .distinctUntilChanged()
                 .collect { newSources ->
@@ -133,27 +132,25 @@ class CalendarViewModel @Inject constructor(
     private fun load() {
         val currentSources = sources ?: return
         val month = _uiState.value.month
+        val myShows = _uiState.value.myShowsOnly
         loadJob?.cancel()
-        val cached = repository.cached(month, currentSources)
+        val cached = repository.cached(month, currentSources, myShows)
         if (cached != null) {
-            rawEntries = cached
-            _uiState.update { it.copy(entriesByDate = visibleByDate(), isLoading = false) }
+            _uiState.update { it.copy(entriesByDate = cached.groupBy(CalendarEntry::date), isLoading = false) }
             return
         }
-        rawEntries = emptyList()
         _uiState.update { it.copy(entriesByDate = emptyMap(), isLoading = true) }
         loadJob = viewModelScope.launch {
             val entries = try {
-                repository.loadMonth(month, currentSources)
+                repository.loadMonth(month, currentSources, myShows)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w("CalendarViewModel", "Calendar load failed", e)
                 emptyList()
             }
-            if (_uiState.value.month != month) return@launch
-            rawEntries = entries
-            _uiState.update { it.copy(entriesByDate = visibleByDate(), isLoading = false) }
+            if (_uiState.value.month != month || _uiState.value.myShowsOnly != myShows) return@launch
+            _uiState.update { it.copy(entriesByDate = entries.groupBy(CalendarEntry::date), isLoading = false) }
         }
     }
 
@@ -195,7 +192,7 @@ class CalendarViewModel @Inject constructor(
             )
         }
         val all = out.values.toList()
-        return all.filter { it.isSeries }.take(MAX_SERIES) + all.filter { !it.isSeries }.take(MAX_MOVIES)
+        return all.filter { it.isSeries } + all.filter { !it.isSeries }.take(MAX_MOVIES)
     }
 
     private companion object {
@@ -204,7 +201,6 @@ class CalendarViewModel @Inject constructor(
         const val KEY_LIST = "calendar_list"
         const val KEY_MY_SHOWS = "calendar_my_shows"
         const val SOURCE_DEBOUNCE_MS = 400L
-        const val MAX_SERIES = 150
         const val MAX_MOVIES = 150
     }
 }

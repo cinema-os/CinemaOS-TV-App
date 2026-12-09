@@ -266,6 +266,12 @@ internal fun LayoutSidebarSection(
         checked = uiState.hideCalendar,
         onToggle = { onEvent(LayoutSettingsEvent.SetHideCalendar(!uiState.hideCalendar)) }
     )
+    SettingsToggleRow(
+        title = stringResource(R.string.cinemaos_show_my_shows_calendar),
+        subtitle = stringResource(R.string.cinemaos_show_my_shows_calendar_description),
+        checked = uiState.showMyShowsCalendar,
+        onToggle = { onEvent(LayoutSettingsEvent.SetShowMyShowsCalendar(!uiState.showMyShowsCalendar)) }
+    )
 }
 
 @Composable

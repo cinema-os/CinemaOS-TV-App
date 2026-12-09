@@ -151,6 +151,7 @@ sealed class Screen(val route: String) {
     data object Sports : Screen("sports")
     /** Release calendar for library / watchlist and Continue Watching titles (sidebar root). */
     data object Calendar : Screen("calendar")
+    data object MyShowsCalendar : Screen("my-shows-calendar")
 
     /** One streaming service's titles (TMDB discover with_watch_providers), opened from the Home Providers row. */
     data object Provider : Screen("provider/{providerId}?providerName={providerName}") {

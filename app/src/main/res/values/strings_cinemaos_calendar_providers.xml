@@ -35,4 +35,7 @@
     <string name="cinemaos_provider_empty">Nothing found for this service in your region.</string>
     <string name="cinemaos_provider_error">Couldn\'t load titles. Check your connection.</string>
     <string name="cinemaos_provider_retry">Retry</string>
+    <string name="cinemaos_my_shows_calendar_shortcut">My shows calendar</string>
+    <string name="cinemaos_show_my_shows_calendar">Show My shows calendar in navigation</string>
+    <string name="cinemaos_show_my_shows_calendar_description">Add a shortcut to the release calendar with My shows selected.</string>
 </resources>
