@@ -71,7 +71,6 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
         startPositionMs: Long = 0L,
         startPercent: Float? = null
     ) {
-        playbackFailure.set(null)
         ensureInitialized()
         val percentStart = startPercent?.takeIf { startPositionMs <= 0L && it > 0f && it < 100f }
         val requestKey = buildMediaRequestKey(url = url, headers = headers) +

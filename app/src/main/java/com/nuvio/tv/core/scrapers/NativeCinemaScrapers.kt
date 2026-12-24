@@ -20,8 +20,10 @@ import javax.inject.Singleton
  */
 @Singleton
 class NativeCinemaScrapers @Inject constructor(private val http: CinemaHttp) {
-    /** Priority order: Movy > HdHub > Wing > MovieBox > HDhub4u > 4KHDHub > VegaMovies > Movies4u > Hindmoviez > MoviesDrive > VidRock > Punkflix > PurStream > 111477 > MoveNerds > 4Movies > LMScript > NetMovie > DesiFlix > AnimeSalt > AniZone > Torrentio. */
+    /** Priority order: CNCVerse > Movy > HdHub > Wing > MovieBox > HDhub4u > 4KHDHub > VegaMovies > Movies4u > Hindmoviez > MoviesDrive > VidRock > Punkflix > PurStream > 111477 > MoveNerds > 4Movies > LMScript > NetMovie > DesiFlix > AnimeSalt > AniZone > Torrentio. */
     val providers: List<CinemaScraper> = listOf(
+        // CNCVerse Bridge: Stremio addon with direct links from multiple upstream sources.
+        CncVerseScraper(http),
         MovyScraper(http),
         HdHubScraper(http),
         MovieBoxScraper(http),

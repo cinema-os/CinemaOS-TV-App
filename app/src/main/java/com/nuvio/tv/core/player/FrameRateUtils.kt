@@ -1374,7 +1374,8 @@ object FrameRateUtils {
     internal fun detectFrameRateFromLocalFile(
         context: Context,
         file: java.io.File,
-        allowTimestampSampling: Boolean = true
+        allowTimestampSampling: Boolean = true,
+        isCancelled: () -> Boolean = NEVER_CANCELLED
     ): FrameRateDetection? {
         if (isCancelled()) return null
         detectFrameRateWithNextLibFromLocalFile(context, file)?.let {
