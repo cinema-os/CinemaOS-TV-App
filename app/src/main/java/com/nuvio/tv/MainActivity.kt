@@ -54,6 +54,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
@@ -2027,7 +2029,35 @@ private fun CinemaTopBarScaffold(
     onExitApp: () -> Unit
 ) {
     val showBar = currentRoute in rootRoutes
-    val focusRequesters = rememberDrawerItemFocusRequesters(drawerItems)
+    val browseLabel = stringResource(R.string.nav_browse)
+    val calendarLabel = stringResource(R.string.nav_calendar)
+    // Music, Live TV, Discover and the calendars live in the Browse dropdown so the bar fits.
+    val menuItems = buildList {
+        listOf(Screen.Music.route, Screen.Sports.route, Screen.Discover.route).forEach { route ->
+            drawerItems.firstOrNull { it.route == route }?.let(::add)
+        }
+        if (Screen.Calendar.route in rootRoutes) {
+            add(DrawerItem(route = Screen.Calendar.route, label = calendarLabel, icon = Icons.Default.DateRange))
+        }
+        drawerItems.firstOrNull { it.route == Screen.MyShowsCalendar.route }?.let(::add)
+    }
+    val menuRoutes = menuItems.map { it.route }.toSet()
+    val barItems = drawerItems.filterNot { it.route in menuRoutes }.toMutableList().apply {
+        if (menuItems.isNotEmpty()) {
+            val afterSearch = indexOfFirst { it.route == Screen.Search.route } + 1
+            add(
+                afterSearch.coerceAtLeast(minOf(1, size)),
+                DrawerItem(route = com.nuvio.tv.ui.components.CINEMA_BROWSE_ROUTE, label = browseLabel, icon = Icons.Default.GridView)
+            )
+        }
+    }
+    val selectedMenuRoute = menuItems.firstOrNull { item ->
+        currentRoute == item.route || currentRoute?.startsWith("${item.route}/") == true
+    }?.route
+    val selectedBarRoute = if (selectedMenuRoute != null) {
+        com.nuvio.tv.ui.components.CINEMA_BROWSE_ROUTE
+    } else selectedDrawerRoute
+    val focusRequesters = rememberDrawerItemFocusRequesters(barItems)
     val contentFocusRequester = remember { FocusRequester() }
     val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     var barHasFocus by remember { mutableStateOf(false) }
@@ -2035,7 +2065,7 @@ private fun CinemaTopBarScaffold(
 
     // Back from content moves focus to the bar; Back on the bar exits the app.
     BackHandler(enabled = showBar && !barHasFocus) {
-        val target = selectedDrawerRoute ?: drawerItems.firstOrNull()?.route
+        val target = selectedBarRoute ?: barItems.firstOrNull()?.route
         target?.let { runCatching { focusRequesters[it]?.requestFocus() } }
     }
     BackHandler(enabled = showBar && barHasFocus) {
@@ -2073,8 +2103,10 @@ private fun CinemaTopBarScaffold(
 
         if (showBar) {
             com.nuvio.tv.ui.components.CinemaTopBar(
-                items = drawerItems.map { com.nuvio.tv.ui.components.CinemaTopBarItem(it.route, it.label, it.icon, it.iconRes) },
-                selectedRoute = selectedDrawerRoute,
+                items = barItems.map { com.nuvio.tv.ui.components.CinemaTopBarItem(it.route, it.label, it.icon, it.iconRes) },
+                menuItems = menuItems.map { com.nuvio.tv.ui.components.CinemaTopBarItem(it.route, it.label, it.icon, it.iconRes) },
+                selectedRoute = selectedBarRoute,
+                selectedMenuRoute = selectedMenuRoute,
                 focusRequesters = focusRequesters,
                 onItemClick = { targetRoute ->
                     keyboardController?.hide()

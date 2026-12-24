@@ -125,6 +125,8 @@ internal class SourceRowModel(
     val specs: List<SourceSpec>,
     /** "4.2 GB · Plugin name", or null. */
     val detail: String?,
+    val size: String? = null,
+    val plugin: String? = null,
     val sizeBytes: Long = 0L,
     /** Normalised audio languages ('English', 'Hindi'...), empty when unknown. */
     val languages: List<String> = emptyList(),
@@ -175,6 +177,8 @@ internal fun buildSourceRows(streams: List<Stream>): List<SourceRowModel> {
             languages = audio.languages,
             audioKind = audio.kind,
             detail = listOfNotNull(parsed.size, plugin).joinToString(" · ").ifEmpty { null },
+            size = parsed.size,
+            plugin = plugin,
             sizeBytes = parsed.sizeBytes
         )
     }
