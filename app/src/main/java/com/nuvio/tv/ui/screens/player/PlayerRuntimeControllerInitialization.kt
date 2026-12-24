@@ -1022,6 +1022,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                         inspectDolbyVisionRpu = DoviBridge.isInspectionAvailable(),
                         statsGeneration = dvStatsGeneration
                     ).let { autoSyncExtractorsFactory(it, url, headers) } // AutoSync hook
+                    .let { CuelessMkvExtractorsFactory(it) }
 
             setLoadingStatus(
                 phase = "building_player",
