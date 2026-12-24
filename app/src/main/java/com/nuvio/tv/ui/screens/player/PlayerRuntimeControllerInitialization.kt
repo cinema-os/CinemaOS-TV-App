@@ -1803,6 +1803,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                 })
 
                 maybeScheduleStallWatchdog(isInitialLoad = true)
+                _exoPlayer?.let { it.addListener(FrozenPlaybackWatchdog(it)) }
 
                 addAnalyticsListener(object : AnalyticsListener {
                     override fun onPlaybackStateChanged(eventTime: AnalyticsListener.EventTime, state: Int) {
