@@ -1263,6 +1263,11 @@ private class PlayerLoadErrorHandlingPolicy : DefaultLoadErrorHandlingPolicy(6) 
         val httpException = loadErrorInfo.exception.findCause<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>()
         if (httpException != null) {
             val code = httpException.responseCode
+            // A busy server says how long to wait; asking again sooner only extends the lock-out.
+            // Two waits, then the usual rules apply so source fallback can take over.
+            if ((code == 429 || code == 503) && loadErrorInfo.errorCount <= 2) {
+                busyServerDelayMs(httpException.headerFields)?.let { return it }
+            }
             if (isPermanentHttpStatus(code)) {
                 return androidx.media3.common.C.TIME_UNSET
             }
@@ -1276,6 +1281,14 @@ private class PlayerLoadErrorHandlingPolicy : DefaultLoadErrorHandlingPolicy(6) 
             }
         } else super.getRetryDelayMsFor(loadErrorInfo)
     }
+}
+
+/** The Retry-After of a busy server in milliseconds, capped at 30 s. Adapted from VyseTV (GPL-3.0). */
+internal fun busyServerDelayMs(headers: Map<String, List<String>>): Long? {
+    val value = headers.entries.firstOrNull { it.key.equals("Retry-After", ignoreCase = true) }
+        ?.value?.firstOrNull()
+    val seconds = value?.trim()?.toLongOrNull() ?: return null
+    return if (seconds > 0) minOf(seconds, 30L) * 1_000L else null
 }
 
 internal fun shouldPreferAlternativeHlsTrack(
