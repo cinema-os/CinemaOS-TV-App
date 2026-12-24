@@ -20,28 +20,24 @@ import javax.inject.Singleton
  */
 @Singleton
 class NativeCinemaScrapers @Inject constructor(private val http: CinemaHttp) {
-    /** Priority order: CNCVerse > Movy > HdHub > Wing > MovieBox > HDhub4u > 4KHDHub > VegaMovies > Movies4u > Hindmoviez > MoviesDrive > VidRock > Punkflix > PurStream > 111477 > MoveNerds > 4Movies > LMScript > NetMovie > DesiFlix > AnimeSalt > AniZone > Torrentio. */
+    /** Priority order: CNCVerse > HdHub > MovieBox > HDhub4u > 4KHDHub > VegaMovies > Hindmoviez > MoviesDrive > Punkflix > PurStream > 111477 > MoveNerds > 4Movies > LMScript > DesiFlix > AnimeSalt > AniZone > Torrentio. */
     val providers: List<CinemaScraper> = listOf(
         // CNCVerse Bridge: Stremio addon with direct links from multiple upstream sources.
         CncVerseScraper(http),
-        MovyScraper(http),
         HdHubScraper(http),
         MovieBoxScraper(http),
         // Direct-link site scrapers (HubCloud / Google MKV): lowest priority, after the established four.
         Hdhub4uScraper(http),
         FourKHdHubScraper(http),
         VegaMoviesScraper(http),
-        Movies4uScraper(http),
         HindmoviezScraper(http),
         MoviesDriveScraper(http),
-        VidRockScraper(http),
         PunkflixScraper(http),
         PurStreamScraper(http),
         Addon111477Scraper(http),
         MoveNerdsScraper(http),
         FourMoviesScraper(http),
         LmScriptScraper(http),
-        NetMovieScraper(http),
         DesiFlixScraper(http),
         // Anime catalogue (runs only for TMDB titles ARM maps to anime; exempt from the anime result drop below).
         AnimeSaltScraper(http),
@@ -147,7 +143,7 @@ class NativeCinemaScrapers @Inject constructor(private val http: CinemaHttp) {
     }
 
     private fun String.isPriorityTier(): Boolean =
-        contains("movy", true) || (contains("hdhub", true) && !contains("hdhub4u", true) && !contains("4khdhub", true))
+        contains("hdhub", true) && !contains("hdhub4u", true) && !contains("4khdhub", true)
 
     private companion object {
         const val TAG = "NativeCinemaScrapers"
