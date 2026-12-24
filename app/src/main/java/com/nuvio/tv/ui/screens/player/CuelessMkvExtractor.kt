@@ -37,6 +37,11 @@ internal class CuelessMkvExtractorsFactory(private val delegate: ExtractorsFacto
         return this
     }
 
+    override fun experimentalSetCodecsToParseWithinGopSampleDependencies(codecs: Int): ExtractorsFactory {
+        delegate.experimentalSetCodecsToParseWithinGopSampleDependencies(codecs)
+        return this
+    }
+
     private fun wrap(extractors: Array<Extractor>): Array<Extractor> =
         Array<Extractor>(extractors.size) { index ->
             val extractor = extractors[index]
