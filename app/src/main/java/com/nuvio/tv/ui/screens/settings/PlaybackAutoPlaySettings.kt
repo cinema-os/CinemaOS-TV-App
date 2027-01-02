@@ -100,13 +100,9 @@ internal fun PlaybackStreamSelectionSection(
 
     SettingsActionRow(
         title = "Preferred audio language",
-        subtitle = "Auto-play picks this language first (Original = the title's own audio). Click to change.",
+        subtitle = "Auto-play picks a source in this language, and the player starts its audio track. Original = the title's own audio.",
         value = settings.autoPlayAudioLanguage,
-        onClick = {
-            val options = listOf("English", "Hindi", "Japanese", "Spanish", "Portuguese", "French", "Original")
-            val next = options[(options.indexOf(settings.autoPlayAudioLanguage) + 1).mod(options.size)]
-            onUpdate { setAutoPlayAudioLanguage(next) }
-        }
+        onClick = { onOpenDialog(PlaybackDialog.AUDIO_LANGUAGE) }
     )
 
     if (settings.streamAutoPlayMode == StreamAutoPlayMode.REGEX_MATCH) {

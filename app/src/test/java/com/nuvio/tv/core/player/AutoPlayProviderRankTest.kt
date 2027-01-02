@@ -8,8 +8,8 @@ class AutoPlayProviderRankTest {
     @Test
     fun everyMovieSourceHasItsOwnPlaceInTheOrder() {
         val order = listOf(
-            "Movy", "HdHub", "Wing", "MovieBox", "4Movies", "LMScript", "MoveNerds", "RadicalMovies", "Hindmoviez", "4KHDHub", "VegaMovies",
-            "HDhub4u", "Movies4u", "MoviesDrive", "VidRock", "Punkflix", "PurStream", "NetMovie", "111477", "DesiFlix", "Vidly", "SkyMoviesHD", "MoviezWap", "StreamHub", "KMMovies", "ExtraFlix",
+            "Movy", "HdHub", "Wing", "MovieBox HD", "Neo", "4Movies", "LMScript", "MoveNerds", "RadicalMovies", "Hindmoviez", "4KHDHub", "VegaMovies",
+            "HDhub4u", "Movies4u", "MoviesDrive", "VidRock", "Punkflix", "PurStream", "NetMovie", "111477", "DesiFlix", "Vidly", "SkyMoviesHD", "MoviezWap", "StreamHub", "MovieBox", "Neo Files", "KMMovies", "ExtraFlix",
         )
         val ranks = order.map { autoPlayProviderRank("CinemaOS · $it") }
         assertEquals(ranks.sortedDescending(), ranks)

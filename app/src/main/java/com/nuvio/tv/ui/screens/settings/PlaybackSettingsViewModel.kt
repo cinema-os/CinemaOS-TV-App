@@ -170,6 +170,8 @@ class PlaybackSettingsViewModel @Inject constructor(
 
     suspend fun setPreferredAudioLanguage(language: String) {
         playerSettingsDataStore.setPreferredAudioLanguage(language)
+        // Auto-play looks for a source in the same language.
+        playerSettingsDataStore.setAutoPlayAudioLanguage(com.nuvio.tv.core.player.sourceLanguageFor(language))
     }
 
     suspend fun setSecondaryPreferredAudioLanguage(language: String?) {
@@ -540,10 +542,6 @@ class PlaybackSettingsViewModel @Inject constructor(
         val maxChunk = MemoryBudget.maxChunkMb(bufferMb, current.parallelConnectionCount)
         val clampedChunkKb = kb.coerceAtMost(maxChunk * 1024)
         playerSettingsDataStore.setParallelChunkSizeKb(clampedChunkKb)
-    }
-
-    suspend fun setAutoPlayAudioLanguage(language: String) {
-        playerSettingsDataStore.setAutoPlayAudioLanguage(language)
     }
 
     suspend fun setStreamAutoPlayMode(mode: StreamAutoPlayMode) {

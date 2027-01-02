@@ -5,6 +5,17 @@ import com.nuvio.tv.domain.model.Stream
 /** Preferred audio language hint for auto-play ranking; kept in sync by PlayerSettingsDataStore. */
 @Volatile var autoPlayPreferredAudioHint: String = "English"
 
+/**
+ * The source language for a "Preferred audio language" setting: "hi" -> "Hindi", "pt-BR" -> "Portuguese". The player
+ * setting picks the track inside a video, this one the source to play; they are always set together.
+ */
+fun sourceLanguageFor(setting: String, device: java.util.Locale = java.util.Locale.getDefault()): String = when (setting) {
+    "original" -> "Original"
+    "default" -> "English"
+    "device" -> device.getDisplayLanguage(java.util.Locale.ENGLISH).ifBlank { "English" }
+    else -> java.util.Locale.forLanguageTag(setting).getDisplayLanguage(java.util.Locale.ENGLISH).ifBlank { "English" }
+}
+
 enum class AudioKind { ORIGINAL, DUB, SUB, DUAL, MULTI, UNKNOWN }
 
 /**
@@ -51,6 +62,16 @@ object StreamLanguage {
         l("Arabic", "\\barabic\\b"),
         l("Chinese", "\\bchinese\\b|\\bmandarin\\b|\\bcantonese\\b"),
         l("Turkish", "\\bturkish\\b"),
+        l("Marathi", "\\bmarathi\\b"),
+        l("Punjabi", "\\bpunjabi\\b"),
+        l("Gujarati", "\\bgujarati\\b"),
+        l("Urdu", "\\burdu\\b"),
+        l("Thai", "\\bthai\\b"),
+        l("Indonesian", "\\bindonesian\\b"),
+        l("Vietnamese", "\\bvietnamese\\b"),
+        l("Polish", "\\bpolish\\b"),
+        l("Dutch", "\\bdutch\\b"),
+        l("Ukrainian", "\\bukrainian\\b"),
         l("English", "\\benglish\\b|\\beng\\b|\\ben\\b")
     )
 

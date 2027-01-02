@@ -78,11 +78,13 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
 private const val TAG = "StreamScreenViewModel"
 private const val DIRECT_AUTOPLAY_HARD_TIMEOUT_MS = 60_000L
 private const val STREAM_FILTER_PAGE_SIZE = 100
+private const val AUTO_PLAY_LANGUAGE_GRACE_MS = 10_000L
 private const val CONTINUE_WATCHING_LINK_REUSE_MS = 7L * 24L * 60L * 60L * 1000L
 
 @HiltViewModel
@@ -698,7 +700,7 @@ class StreamScreenViewModel @Inject constructor(
                         preferredBingeGroup = persistedBingeGroup,
                         preferBingeGroupInSelection = persistedBingeGroup != null,
                         isAnimeContent = isAnimeContent
-                    )
+                    )?.takeIf { isAllLoaded || StreamAutoPlaySelector.mayStartEarly(it, playerSettings.streamAutoPlayMode, isAnimeContent) }
                 }
                 if (selectedAutoPlayStream != null) {
                     resolvedAutoPlayTarget = true
@@ -978,6 +980,13 @@ class StreamScreenViewModel @Inject constructor(
             val timeoutMs = playerSettings.streamAutoPlayTimeoutSeconds * 1_000L
             if (PlayerSettings.isBoundedTimeout(playerSettings.streamAutoPlayTimeoutSeconds)) {
                 delay(timeoutMs)
+                // Nothing in the chosen language yet: the slower sources get a little longer before another
+                // language plays. A match that arrives meanwhile starts at once.
+                if (timeoutMs > 0 && directFlowActive && playerSettings.streamAutoPlayMode == StreamAutoPlayMode.FIRST_STREAM) {
+                    withTimeoutOrNull(AUTO_PLAY_LANGUAGE_GRACE_MS) {
+                        while (!resolvedAutoPlayTarget && streamLoadInner.isActive) delay(250)
+                    }
+                }
             }
             timeoutElapsed = true
             val directDebridLoadedByTimeout = !directDebridAvailable ||

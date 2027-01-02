@@ -32,6 +32,19 @@ class SubtitleRepositoryImpl @Inject constructor(
     companion object {
         private const val TAG = "SubtitleRepository"
         private const val PER_ADDON_TIMEOUT_MS = 20_000L
+
+        /** More subtitles than OpenSubtitles alone, gathered by the CinemaOS website in the add-on format. */
+        private val CINEMAOS_SUBTITLES = Addon(
+            id = "cinemaos-subtitles",
+            name = "CinemaOS Subtitles",
+            version = "1",
+            description = null,
+            logo = null,
+            baseUrl = "https://cinemaos.in/api/app",
+            catalogs = emptyList(),
+            types = emptyList(),
+            resources = emptyList()
+        )
     }
 
     override suspend fun getSubtitles(
@@ -62,7 +75,9 @@ class SubtitleRepositoryImpl @Inject constructor(
             addon.resources.any { resource ->
                 isSubtitleResource(resource.name) && supportsType(addon, resource, requestType, id)
             }
-        }
+        } + listOfNotNull(CINEMAOS_SUBTITLES.takeIf {
+            requestType in setOf("movie", "series") && (videoId ?: id).let { it.startsWith("tt") || it.startsWith("tmdb:") }
+        })
         
         Log.d(TAG, "Found ${subtitleAddons.size} subtitle addons: ${subtitleAddons.map { it.name }}")
 
@@ -179,7 +194,8 @@ class SubtitleRepositoryImpl @Inject constructor(
         val queryStart = rawBaseUrl.indexOf('?')
         val basePath = if (queryStart >= 0) rawBaseUrl.substring(0, queryStart).trimEnd('/') else rawBaseUrl
         val baseQuery = if (queryStart >= 0) rawBaseUrl.substring(queryStart) else ""
-        val extraParams = buildExtraParams(videoHash, videoSize, filename)
+        // The website looks up by title only.
+        val extraParams = if (addon === CINEMAOS_SUBTITLES) "" else buildExtraParams(videoHash, videoSize, filename)
         val subtitleUrl = if (extraParams.isNotEmpty()) {
             "$basePath/subtitles/$encodedType/$encodedActualId/$extraParams.json$baseQuery"
         } else {

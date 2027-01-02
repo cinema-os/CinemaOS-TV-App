@@ -882,7 +882,7 @@
     <string name="audio_night_mode_strong">Strong</string>
     <string name="audio_night_mode_strong_desc">Up to +15 dB, for late-night viewing at low volume</string>
     <string name="audio_remember_picked_language">Remember the language I pick</string>
-    <string name="audio_remember_picked_language_sub">The audio language you pick while watching becomes the preferred one, and the next title starts in it when it has it. Turn this off to keep one fixed language.</string>
+    <string name="audio_remember_picked_language_sub">The audio and subtitle language you pick while watching become the preferred ones, and the next title starts in them when it has them. Turn this off to keep one fixed language.</string>
     <string name="audio_remember_delay_per_device">Remember audio delay per device</string>
     <string name="audio_remember_delay_per_device_sub">Save and restore the in-player audio delay for the current audio output route</string>
     <string name="audio_advanced_section">Advanced Audio</string>

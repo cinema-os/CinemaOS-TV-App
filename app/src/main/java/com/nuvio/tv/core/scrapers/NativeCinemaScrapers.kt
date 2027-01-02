@@ -20,7 +20,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class NativeCinemaScrapers @Inject constructor(private val http: CinemaHttp) {
-    /** Priority order: CNCVerse > MovieBox > HDhub4u > 4KHDHub > VegaMovies > Hindmoviez > MoviesDrive > Punkflix > PurStream > 111477 > MoveNerds > 4Movies > RadicalMovies > Vidly > SkyMoviesHD > MoviezWap > StreamHub > KMMovies > ExtraFlix > AnimeSalt > Torrentio.
+    /** Priority order: CNCVerse > MovieBox HD > Neo > MovieBox > HDhub4u > 4KHDHub > VegaMovies > Hindmoviez > MoviesDrive > Punkflix > PurStream > 111477 > MoveNerds > 4Movies > RadicalMovies > Vidly > SkyMoviesHD > MoviezWap > StreamHub > KMMovies > ExtraFlix > AnimeSalt > Torrentio.
      *  Not asked: HdHub (its addon now wants a captcha and a reinstall every 7 days) and AniZone (its domain is gone).
      *  Also not asked: LMScript (its server is often down) and DesiFlix (its file host refuses connections). VegaMovies and 4Movies
      *  are asked for films only, since their series links are dead. */
@@ -33,6 +33,7 @@ class NativeCinemaScrapers @Inject constructor(private val http: CinemaHttp) {
     val providers: List<CinemaScraper> = listOf(
         // CNCVerse Bridge: Stremio addon with direct links from multiple upstream sources.
         CncVerseScraper(http),
+        *WebsiteScraper.all(http),
         MovieBoxScraper(http),
         // Direct-link site scrapers (HubCloud / Google MKV): lowest priority, after the established four.
         Hdhub4uScraper(http),

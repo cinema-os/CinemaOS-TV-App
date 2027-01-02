@@ -1172,7 +1172,12 @@ class PlayerSettingsDataStore @Inject constructor(
                     runCatching { FrameRateMatchingMode.valueOf(it) }.getOrNull()
                 } ?: if (prefs[frameRateMatchingKey] == true) FrameRateMatchingMode.START_STOP else FrameRateMatchingMode.OFF,
                 resolutionMatchingEnabled = prefs[resolutionMatchingEnabledKey] ?: false,
-                autoPlayAudioLanguage = (prefs[autoPlayAudioLanguageKey] ?: "English").also {
+                // Set in the audio settings before the two were joined: that choice counts for the source too.
+                autoPlayAudioLanguage = (
+                    prefs[autoPlayAudioLanguageKey]
+                        ?: prefs[preferredAudioLanguageKey]?.let { com.nuvio.tv.core.player.sourceLanguageFor(it) }
+                        ?: "English"
+                    ).also {
                     com.nuvio.tv.core.player.autoPlayPreferredAudioHint = it
                 },
                 streamAutoPlayMode = prefs[streamAutoPlayModeKey]?.let {

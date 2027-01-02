@@ -3,11 +3,11 @@ package com.nuvio.tv.ui.components
 /** Splits anime vs movie/series providers by name so the UI never mixes them. */
 object ProviderContentFilter {
     private val animeProviders = listOf("anikoto", "animex", "kurage", "vidcloud", "zokoanime", "recloud", "animeworld", "kickassanime", "animesalt", "megaplay", "anizone", "reanime")
-    private val movieProviders = listOf("movy", "hdhub", "wing", "moviebox", "vegamovies", "movies4u", "hindmoviez", "netmovie", "desiflix", "moviesdrive", "vidrock", "punkflix", "purstream", "111477", "movenerds", "4movies", "lmscript", "radicalmovies", "vidly", "skymovieshd", "moviezwap", "streamhub", "kmmovies", "extraflix", "torrentio")
+    private val movieProviders = listOf("movy", "hdhub", "wing", "· neo", "moviebox", "vegamovies", "movies4u", "hindmoviez", "netmovie", "desiflix", "moviesdrive", "vidrock", "punkflix", "purstream", "111477", "movenerds", "4movies", "lmscript", "radicalmovies", "vidly", "skymovieshd", "moviezwap", "streamhub", "kmmovies", "extraflix", "torrentio")
 
     /** Native Kotlin providers (NativeCinemaScrapers) in priority order; seeded as chips at search start. */
     val nativeMovieProviderNames = listOf(
-        "CinemaOS · Movy", "CinemaOS · Wing", "CinemaOS · MovieBox",
+        "CinemaOS · Movy", "CinemaOS · Wing", "CinemaOS · MovieBox HD", "CinemaOS · Neo", "CinemaOS · Neo Files", "CinemaOS · MovieBox",
         "CinemaOS · HDhub4u", "CinemaOS · 4KHDHub", "CinemaOS · VegaMovies", "CinemaOS · Movies4u", "CinemaOS · Hindmoviez", "CinemaOS · MoviesDrive", "CinemaOS · VidRock", "CinemaOS · Punkflix", "CinemaOS · PurStream", "CinemaOS · 111477", "CinemaOS · MoveNerds", "CinemaOS · 4Movies", "CinemaOS · RadicalMovies", "CinemaOS · Vidly", "CinemaOS · SkyMoviesHD", "CinemaOS · MoviezWap", "CinemaOS · StreamHub", "CinemaOS · KMMovies", "CinemaOS · ExtraFlix", "CinemaOS · NetMovie", "CinemaOS · Torrentio"
     )
 

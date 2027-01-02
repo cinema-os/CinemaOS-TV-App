@@ -87,6 +87,7 @@ jobs:
             --tests '*PluginEpisodeRequestRulesTest' \
             --tests '*StreamRepositoryPluginIsolationTest' \
             --tests '*AutoPlayProviderRankTest' \
+            --tests '*PreferredLanguageTest' \
             --tests '*TraktAuthServiceTest' \
             --tests '*AdaptiveStreamDownloadsTest' \
             --tests '*SettingsCatalogTest' \
