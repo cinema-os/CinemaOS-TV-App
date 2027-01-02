@@ -52,7 +52,7 @@ class Addon111477Scraper(private val http: CinemaHttp) : CinemaScraper {
         }
         val preferred = items.filter { !it.remux && it.gb <= 20.0 }.sortedByDescending { it.gb }
         val rest = items.filter { it.remux || it.gb > 20.0 }.sortedBy { it.gb }
-        return (preferred + rest).take(8).map { it ->
+        return (preferred + rest).map { it ->
             val q = quality(it.title)
             val file = it.title.replace(SIZE, "").trim().ifBlank { "111477" }
             LocalScraperResult(

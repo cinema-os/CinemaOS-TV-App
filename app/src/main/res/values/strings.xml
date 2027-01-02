@@ -132,6 +132,7 @@
     <string name="error_meta_tried_generic">Tried meta addons: %1$s. Metadata could not be loaded for id=%2$s (type=%3$s).</string>
     <string name="error_meta_tried_issues">Tried meta addons: %1$s. Metadata could not be loaded for id=%2$s (type=%3$s). Issues: %4$s.</string>
     <string name="error_stream_no_supported_addon">No installed addon supports streams for \"%1$s\".</string>
+    <string name="error_stream_streaming_mode_off">Streaming mode is off, and none of your addons or plugins found this title. Add one in Settings, Content &amp; Discovery, or turn Streaming mode back on.</string>
     <string name="error_stream_tried_none">Tried stream addons: %1$s. None of them returned streams for id=%2$s (type=%3$s).</string>
     <string name="error_stream_tried_generic">Tried stream addons: %1$s. Streams could not be loaded for id=%2$s (type=%3$s).</string>
     <string name="error_stream_tried_issues">Tried stream addons: %1$s. Streams could not be loaded for id=%2$s (type=%3$s). Issues: %4$s.</string>
@@ -1022,6 +1023,12 @@
     <string name="autoplay_preload_next_episode">Preload Next Episode Sources</string>
     <string name="autoplay_preload_next_episode_sub">Start searching for sources in the background before the next episode button appears.</string>
 
+    <string name="streaming_mode_title">Streaming mode</string>
+    <string name="streaming_mode_subtitle">On: videos play from CinemaOS\'s own sources. Off: videos play from your addons and plugins.</string>
+    <string name="streaming_mode_on_title">Streaming mode is on</string>
+    <string name="streaming_mode_on_text">Videos play from CinemaOS\'s own sources. You can still add addons and plugins, but they aren\'t used for videos until you turn Streaming mode off.</string>
+    <string name="streaming_mode_off_title">Streaming mode is off</string>
+    <string name="streaming_mode_off_text">Videos play from your addons and plugins. Turn Streaming mode on to go back to CinemaOS\'s own sources.</string>
     <string name="autoplay_search_all_sources">Search all sources at once</string>
     <string name="autoplay_search_all_sources_sub">Query every source simultaneously instead of one by one</string>
     <string name="autoplay_reuse_last_link">Reuse Last Link</string>

@@ -34,9 +34,9 @@ class Hdhub4uScraper(private val http: CinemaHttp) : CinemaScraper {
             ?.takeIf { it.ok }?.text ?: run { domains.markDead(base); return emptyList() }
 
         val rels = parseReleases(html, req)
-        val chosen = rels.sortedBy { qualityRank(it.quality) }.take(MAX_RELEASES)
+        val chosen = rels.sortedBy { qualityRank(it.quality) }
         val cands = ArrayList<HubCand>()
-        parallelUntil<Rel, List<HubCand>>(chosen, timeoutMs = 16_000) { rel ->
+        parallelUntil<Rel, List<HubCand>>(chosen, timeoutMs = 16_000, atOnce = RELEASES_AT_ONCE) { rel ->
             val links = resolver.resolve(rel.href)
             links.map { HubCand(it, it.file ?: rel.label, rel.quality.takeIf { q -> q > 0 } ?: qualityNumber(it.file.orEmpty()), it.size ?: sizeOf(rel.label), rel.label) }
                 .takeIf { it.isNotEmpty() }
@@ -100,7 +100,9 @@ class Hdhub4uScraper(private val http: CinemaHttp) : CinemaScraper {
         val out = ArrayList<Rel>()
         val rx = Regex("<h[2-5][^>]*>(.*?)</h[2-5]>", RegexOption.DOT_MATCHES_ALL)
         val a = Regex("""<a\s[^>]*href=["']([^"']+)["'][^>]*>(.*?)</a>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
-        val epRx = Regex("(?:^|\\W)ep(?:isode)?\\.?\\s*0*${req.episode}(?:\\D|$)", RegexOption.IGNORE_CASE)
+        val epRx = Regex("(?:^|\\W)e(?:p(?:isode)?)?\\.?\\s*0*${req.episode}(?:\\D|$)", RegexOption.IGNORE_CASE)
+        // "E02 - Drive | Instant": the episode number is beside the links, not in them
+        val epHeadingRx = Regex("^\\W*e(?:p(?:isode)?)?\\.?\\s*0*${req.episode}(?:\\D|$)", RegexOption.IGNORE_CASE)
         var seasonOk = true
         for (m in rx.findAll(html)) {
             val inner = m.groupValues[1]
@@ -116,7 +118,7 @@ class Hdhub4uScraper(private val http: CinemaHttp) : CinemaScraper {
                 if (req.isMovie) {
                     if (qualityNumber(label) == 0 && qualityNumber(heading) == 0) continue
                     out += Rel(heading.ifBlank { label }, href)
-                } else if (seasonOk && epRx.containsMatchIn(label)) {
+                } else if (seasonOk && (epRx.containsMatchIn(label) || epHeadingRx.containsMatchIn(heading))) {
                     out += Rel(heading + " " + label, href)
                 }
             }
@@ -126,7 +128,6 @@ class Hdhub4uScraper(private val http: CinemaHttp) : CinemaScraper {
 
     private companion object {
         const val SEARCH = "https://search.pingora.fyi/collections/post/documents/search"
-        const val MAX_RELEASES = 4
         @Volatile var skipUntil = 0L
         val consecutiveFailures = java.util.concurrent.atomic.AtomicInteger(0)
     }

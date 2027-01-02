@@ -630,6 +630,10 @@ class PlaybackSettingsViewModel @Inject constructor(
         playerSettingsDataStore.setNextEpisodeThresholdMinutesBeforeEnd(minutes)
     }
 
+    suspend fun setStreamingMode(enabled: Boolean) {
+        playerSettingsDataStore.setStreamingMode(enabled)
+    }
+
     suspend fun setSearchAllSourcesAtOnce(enabled: Boolean) {
         playerSettingsDataStore.setSearchAllSourcesAtOnce(enabled)
     }

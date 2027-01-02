@@ -64,7 +64,7 @@ private const val MAX_RESPONSE_SIZE = 5 * 1024 * 1024L
 private const val SCRAPER_TIMEOUT_MS = 120_000L
 private const val MANIFEST_SUFFIX = "/manifest.json"
 private val DEFAULT_REPOSITORY_MANIFESTS = listOf(
-    "https://raw.githubusercontent.com/cinema-os/CinemaOS-TV-App/cinemaos/plugins/cinemaos/manifest.json"
+    com.nuvio.tv.core.streams.StreamingMode.BUILT_IN_PLUGIN_MANIFEST
 )
 
 @Singleton
@@ -319,9 +319,8 @@ class PluginManager @Inject constructor(
      */
     suspend fun ensureDefaultRepositories() = seedMutex.withLock {
         try {
-            // CinemaOS built-in sources: plugins are always globally on, and the default
-            // repository is re-added whenever it is missing (removed by the user, sync, wipe).
-            if (!dataStore.pluginsEnabled.first()) dataStore.setPluginsEnabled(true)
+            // CinemaOS built-in sources: the default repository is re-added whenever it is missing
+            // (removed by the user, sync, wipe). The plugin switch is the user's and does not affect it.
             var allOk = true
             for (url in DEFAULT_REPOSITORY_MANIFESTS) {
                 val existing = dataStore.repositories.first()
@@ -869,11 +868,13 @@ class PluginManager @Inject constructor(
         episode: Int? = null,
         priorityBingeGroup: String? = null,
         preferredPluginOnly: Boolean = false,
-        sequential: Boolean = false
+        sequential: Boolean = false,
+        /** The providers to ask; null for every enabled one. */
+        only: List<ScraperInfo>? = null
     ): Flow<Pair<ScraperInfo, List<LocalScraperResult>>> = channelFlow {
-        val enabledList = enabledScrapers.first().filter { it.supportsType(mediaType) }
-        
-        if (enabledList.isEmpty() || !dataStore.pluginsEnabled.first()) {
+        val enabledList = (only ?: enabledScrapers.first()).filter { it.supportsType(mediaType) }
+
+        if (enabledList.isEmpty()) {
             return@channelFlow
         }
 

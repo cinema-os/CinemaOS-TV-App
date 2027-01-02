@@ -32,9 +32,9 @@ class FourKHdHubScraper(private val http: CinemaHttp) : CinemaScraper {
         val html = http.fetch(pageUrl, headers, timeoutMs = 8_000, maxBytes = 4 * 1024 * 1024)?.takeIf { it.ok }?.text ?: return emptyList()
 
         val rels = if (req.isMovie) parseMovie(html) else parseEpisodes(html, req)
-        val chosen = rels.sortedBy { qualityRank(it.quality) }.take(MAX_RELEASES)
+        val chosen = rels.sortedBy { qualityRank(it.quality) }
         val cands = ArrayList<HubCand>()
-        parallelUntil<Rel, List<HubCand>>(chosen, timeoutMs = 16_000) { rel ->
+        parallelUntil<Rel, List<HubCand>>(chosen, timeoutMs = 16_000, atOnce = RELEASES_AT_ONCE) { rel ->
             // HubCloud first (it carries FSL / 10Gbps); HubDrive is only the fallback
             val ordered = rel.hrefs.sortedBy { if (it.contains("hubcloud", true)) 0 else 1 }
             var links = emptyList<HubLink>()
@@ -101,9 +101,5 @@ class FourKHdHubScraper(private val http: CinemaHttp) : CinemaScraper {
             out += Rel(fileTitle, qualityNumber(fileTitle), Regex("""badge-size">([^<]+)""").find(p)?.groupValues?.get(1)?.let { sizeOf(it) }, fileTitle, hrefs)
         }
         return out
-    }
-
-    private companion object {
-        const val MAX_RELEASES = 4
     }
 }

@@ -32,7 +32,7 @@ class AnimeSaltScraper(private val http: CinemaHttp) : CinemaScraper {
         if (!http.isAnimeTmdb(req.tmdbId, req.isMovie)) return emptyList()
         val titles = listOfNotNull(title, raw.str("original_title"), raw.str("original_name"))
             .map { normTitle(it) }.filter { it.isNotEmpty() }.distinct()
-        val base = domains.candidates("animesalt", "https://animesalt.cx").firstOrNull() ?: return emptyList()
+        val base = domains.candidates("animesalt", "https://animesalt.pw", "https://animesalt.cx").firstOrNull() ?: return emptyList()
 
         val card = findCard(base, title, titles, req.isMovie) ?: return emptyList()
         val watchUrl = if (req.isMovie) card.url else episodeUrl(base, card.url, req) ?: return emptyList()

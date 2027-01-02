@@ -77,7 +77,15 @@ internal fun PlayerRuntimeController.serverImdbId(contentId: String): String? =
     metaRepository.getCachedMeta(contentType ?: "movie", contentId)?.imdbId?.takeIf { it.startsWith("tt") }
 
 internal suspend fun PlayerRuntimeController.streamAddonsFor(videoId: String): List<Addon> =
-    if (serverStreams.isNativeRequest(videoId)) emptyList() else addonRepository.getPlaybackAddons().first().enabledAddons()
+    if (serverStreams.isNativeRequest(videoId)) {
+        emptyList()
+    } else {
+        com.nuvio.tv.core.streams.StreamingMode.addons(
+            com.nuvio.tv.core.streams.StreamingMode.isOn(playerSettingsDataStore.playerSettings.first()),
+            addonRepository.getPlaybackAddons().first().enabledAddons(),
+            videoId
+        )
+    }
 
 internal fun PlayerRuntimeController.serverSourceNames(type: String, videoId: String): List<String> =
     serverStreams.sources(type, videoId, season = null, episode = null).map { it.name }

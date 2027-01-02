@@ -21,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.tv.R
+import com.nuvio.tv.core.build.AppFeaturePolicy
 import com.nuvio.tv.data.local.AudioLanguageOption
 import com.nuvio.tv.data.local.StreamAutoPlayMode
 import com.nuvio.tv.data.local.SubtitleLanguageOption
@@ -82,6 +83,18 @@ fun EssentialPlaybackSettingsContent(
                             Modifier
                         }
                     )
+                    if (AppFeaturePolicy.pluginsEnabled) {
+                        SettingsToggleRow(
+                            title = stringResource(R.string.streaming_mode_title),
+                            subtitle = stringResource(R.string.streaming_mode_subtitle),
+                            checked = settings?.streamingMode != false,
+                            onToggle = {
+                                val current = settings ?: return@SettingsToggleRow
+                                coroutineScope.launch { viewModel.setStreamingMode(!current.streamingMode) }
+                            },
+                            enabled = settings != null
+                        )
+                    }
                     SettingsToggleRow(
                         title = stringResource(R.string.essential_autoplay_next_episode),
                         subtitle = stringResource(R.string.essential_autoplay_next_episode_subtitle),

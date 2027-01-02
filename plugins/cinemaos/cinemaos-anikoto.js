@@ -17,7 +17,6 @@ var DECRYPT_URL = 'https://enc-dec.app/api/dec-megaplay';
 var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36';
 var AES_KEY = 'i?LMTAx0Q6,:}50U'; // 16 chars, zero-padded to 32 bytes (as in the vega bundle)
 var AES_IV = "W0;27ToaUpl_P%'c";
-var MAX_SERVERS = 8;
 
 // ---- helpers ------------------------------------------------------------------
 
@@ -102,7 +101,8 @@ async function resolveTargets(tmdbId, mediaType, season, episode) {
   }
   if (/^\d+$/.test(id)) {
     var list;
-    try { list = await getJson(ARM + '/themoviedb?id=' + id); } catch (e) { return []; }
+    // arm's CDN keeps a wrong error page for some ids for two weeks; a changed address gets a fresh answer.
+    try { list = await getJson(ARM + '/themoviedb?id=' + id).catch(function () { return getJson(ARM + '/themoviedb?id=' + id + '&retry=1'); }); } catch (e) { return []; }
     if (!Array.isArray(list)) return [];
     var out = [];
     var s = Number(season) || 1;
@@ -360,7 +360,7 @@ async function getStreams(tmdbId, mediaType, season, episode) {
       }
       if (!chosen && fallback) { chosen = fallback.c; info = fallback.i; }
       if (!chosen) continue;
-      var servers = (await listServers(chosen, info)).slice(0, MAX_SERVERS);
+      var servers = await listServers(chosen, info);
       var resolved = await Promise.all(servers.map(function (s) { return resolveServer(chosen, info, s); }));
       var out = [], seen = {};
       resolved.forEach(function (r) {

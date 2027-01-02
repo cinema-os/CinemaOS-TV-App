@@ -1,6 +1,9 @@
 package com.nuvio.tv.core.scrapers
 
 import android.util.Base64
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import org.json.JSONObject
 import java.net.URLDecoder
 import java.util.concurrent.ConcurrentHashMap
@@ -50,25 +53,29 @@ internal fun sizeOf(text: String): String? =
 internal fun containerType(url: String): String =
     if (Regex("\\.mp4(\\?|&|$)", RegexOption.IGNORE_CASE).containsMatchIn(url)) "mp4" else "mkv"
 
-/** Site domains: read from the community urls.json (domains rotate), with built-in fallbacks. Cached 6 h. */
+/** Site domains: read from the community domain lists (domains rotate), with built-in fallbacks. Cached 6 h. */
 internal class SiteDomains(private val http: CinemaHttp) {
     private suspend fun load() {
-        if (System.currentTimeMillis() - at < 6 * 3_600_000L && map.isNotEmpty()) return
+        if (System.currentTimeMillis() - at < 6 * 3_600_000L && maps.isNotEmpty()) return
         if (System.currentTimeMillis() - at < 60_000L) return // a failed load is retried at most once a minute
         at = System.currentTimeMillis()
-        val r = http.fetch(URLS_JSON, timeoutMs = 4_000, maxBytes = 64 * 1024, countResponse = false)
-        if (r != null && r.ok) {
-            val o = runCatching { JSONObject(r.text) }.getOrNull() ?: return
-            val m = HashMap<String, String>()
-            o.keys().forEach { k -> o.optString(k).takeIf { it.startsWith("http") }?.let { m[k] = it.trimEnd('/') } }
-            map = m
-        }
+        val loaded = coroutineScope { LISTS.map { async { read(it) } }.awaitAll() }.filter { it.isNotEmpty() }
+        if (loaded.isNotEmpty()) maps = loaded
     }
 
-    /** Candidate base URLs for [key]: the published one first, then the fallbacks. */
+    private suspend fun read(listUrl: String): Map<String, String> {
+        val r = http.fetch(listUrl, timeoutMs = 4_000, maxBytes = 64 * 1024, countResponse = false)?.takeIf { it.ok }
+            ?: return emptyMap()
+        val o = runCatching { JSONObject(r.text) }.getOrNull() ?: return emptyMap()
+        val m = HashMap<String, String>()
+        o.keys().forEach { k -> o.optString(k).takeIf { it.startsWith("http") }?.let { m[k.lowercase()] = it.trimEnd('/') } }
+        return m
+    }
+
+    /** Candidate base URLs for [key]: the published ones first, then the fallbacks. */
     suspend fun candidates(key: String, vararg fallbacks: String): List<String> {
         load()
-        return (listOfNotNull(map[key]) + fallbacks.toList()).map { it.trimEnd('/') }.distinct()
+        return (maps.mapNotNull { it[key.lowercase()] } + fallbacks.toList()).map { it.trimEnd('/') }.distinct()
             .filter { (CinemaHttp.deadHosts[CinemaHttp.hostOf(it)] ?: 0L) < System.currentTimeMillis() }
     }
 
@@ -77,10 +84,14 @@ internal class SiteDomains(private val http: CinemaHttp) {
     }
 
     private companion object {
-        // shared by every scraper: one urls.json read per process
+        // shared by every scraper: one read of the lists per process
         @Volatile var at = 0L
-        @Volatile var map: Map<String, String> = emptyMap()
-        const val URLS_JSON = "https://raw.githubusercontent.com/SaurabhKaperwan/Utils/refs/heads/main/urls.json"
+        @Volatile var maps: List<Map<String, String>> = emptyList()
+        /** In order of preference: the second one sometimes names a landing page instead of the site itself. */
+        val LISTS = listOf(
+            "https://raw.githubusercontent.com/phisher98/TVVVV/main/domains.json",
+            "https://raw.githubusercontent.com/SaurabhKaperwan/Utils/refs/heads/main/urls.json"
+        )
     }
 }
 
@@ -179,6 +190,8 @@ internal class HubResolver(private val http: CinemaHttp) {
         val file = Regex("<title>([^<]+)</title>", RegexOption.IGNORE_CASE).find(html)?.groupValues?.get(1)?.trim()
         val anchors = Regex("""<a\s[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*btn[^"']*["'][^>]*>(.*?)</a>|<a\s[^>]*class=["'][^"']*btn[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>(.*?)</a>""",
             setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)).findAll(html).toList()
+        // The PixelDrain button points at a dead placeholder; the page's own script holds the real address.
+        val pixelDrain = Regex("""var\s+pxl\s*=\s*["'](https?://[^"']+)["']""").find(html)?.groupValues?.get(1)
         val direct = ArrayList<HubLink>()
         val redirects = ArrayList<Pair<String, String>>()
         for (m in anchors) {
@@ -190,8 +203,9 @@ internal class HubResolver(private val http: CinemaHttp) {
                 h.contains("/tg/go") || h.contains("t.me/") || h.contains("/admin") || h.contains("google.com/search") -> {}
                 h.contains("r2.cloudflarestorage.com") -> direct += HubLink(href, "FSLv2", size, file)
                 h.contains("pixeldrain") -> {
-                    val id = Regex("/(?:u|api/file)/([A-Za-z0-9]+)").find(href)?.groupValues?.get(1)
-                    if (id != null) direct += HubLink("${Regex("^https?://[^/]+").find(href)!!.value}/api/file/$id?download", "PixelDrain", size, file)
+                    val page = pixelDrain ?: href
+                    val id = Regex("/(?:u|api/file)/([A-Za-z0-9]+)").find(page)?.groupValues?.get(1)
+                    if (id != null) direct += HubLink("${Regex("^https?://[^/]+").find(page)!!.value}/api/file/$id?download", "PixelDrain", size, file)
                 }
                 h.contains("workers.dev") && Regex("\\.(mkv|mp4|m4v|webm)(\\?|$)", RegexOption.IGNORE_CASE).containsMatchIn(href) ->
                     direct += HubLink(href, "Download File", size, file)
@@ -202,7 +216,9 @@ internal class HubResolver(private val http: CinemaHttp) {
             }
         }
         // 10Gbps / PixelServer hops 302 through workers + cryptonewz to a Google video URL: follow, never execute anything.
-        val resolved = redirects.take(2).mapNotNull { (href, label) -> followRedirect(href)?.let { HubLink(it, label, size, file) } }
+        val resolved = parallelUntil<Pair<String, String>, HubLink>(redirects.distinct(), 8_500L) { (href, label) ->
+            followRedirect(href)?.let { HubLink(it, label, size, file) }
+        }
         return (direct + resolved).distinctBy { it.url }
     }
 
@@ -228,19 +244,38 @@ internal class HubResolver(private val http: CinemaHttp) {
         return HubLink(link, "G-Direct")
     }
 
-    /** hshare.lol/?id=<file> -> HindShare page -> gdirect.online redirect page -> Google video URL. */
-    suspend fun hshare(url: String): HubLink? {
-        val r = http.fetch(url, mapOf("User-Agent" to CinemaHttp.SAFARI_UA), timeoutMs = 7_000, maxBytes = 512 * 1024) ?: return null
-        if (!r.ok) return null
+    /**
+     * hshare.lol/?id=<file> -> HindShare page -> either the HCloud page (plain file links) or, on older pages, the
+     * gdirect.online redirect page -> Google video URL.
+     */
+    suspend fun hshare(url: String): List<HubLink> {
+        val r = http.fetch(url, mapOf("User-Agent" to CinemaHttp.SAFARI_UA), timeoutMs = 7_000, maxBytes = 512 * 1024) ?: return emptyList()
+        if (!r.ok) return emptyList()
         val html = r.text
         val size = Regex("Size:\\s*(?:</strong>)?\\s*([\\d.]+\\s*[GM]B)", RegexOption.IGNORE_CASE).find(html)?.groupValues?.get(1)
+        val referer = r.finalUrl.ifEmpty { "https://hshare.lol/" }
+        val hcloud = Regex("""href=["'](https?://hcloud\.[^"']+)["']""", RegexOption.IGNORE_CASE).find(html)?.groupValues?.get(1)?.htmlUnescape()
+        if (hcloud != null) {
+            val links = page(hcloud, referer = referer, timeoutMs = 7_000)?.let { hcloudLinks(it) }.orEmpty()
+            if (links.isNotEmpty()) return links.map { HubLink(it, "HCloud", size) }
+        }
         val gd = Regex("""href=["'](https?://gdirect\.[^"']+)["']""", RegexOption.IGNORE_CASE).find(html)?.groupValues?.get(1)?.htmlUnescape()
-            ?: return null
-        val g = page(gd, referer = r.finalUrl.ifEmpty { "https://hshare.lol/" }, timeoutMs = 7_000) ?: return null
-        val video = Regex("""https://video-downloads\.googleusercontent\.com/[^"'\s<>]+""").find(g)?.value?.htmlUnescape() ?: return null
-        return HubLink(video, "GDirect", size)
+            ?: return emptyList()
+        val g = page(gd, referer = referer, timeoutMs = 7_000) ?: return emptyList()
+        val video = Regex("""https://video-downloads\.googleusercontent\.com/[^"'\s<>]+""").find(g)?.value?.htmlUnescape() ?: return emptyList()
+        return listOf(HubLink(video, "GDirect", size))
     }
+
+    /** The mirrors behind the HCloud page's download buttons (all serve the same file). */
+    private fun hcloudLinks(html: String): List<String> =
+        Regex("<a\\s[^>]*>", RegexOption.IGNORE_CASE).findAll(html).map { it.value }
+            .filter { it.contains("download-btn", ignoreCase = true) }
+            .mapNotNull { Regex("""href=["'](https?://[^"']+)["']""", RegexOption.IGNORE_CASE).find(it)?.groupValues?.get(1)?.htmlUnescape() }
+            .distinct().toList()
 }
+
+/** Every release is listed; this many are looked up together, best quality first, so a long page does not stall the first ones. */
+internal const val RELEASES_AT_ONCE = 8
 
 /** A release link plus the page context it was found under. */
 internal class HubCand(
@@ -260,7 +295,7 @@ internal suspend fun CinemaHttp.verifyAndMap(
     provider: String,
     timeoutMs: Long = 9_000
 ): List<com.nuvio.tv.domain.model.LocalScraperResult> {
-    val ok = parallelUntil<HubCand, HubCand>(items = cands.distinctBy { it.link.url }.take(24), timeoutMs = timeoutMs) { c ->
+    val ok = parallelUntil<HubCand, HubCand>(items = cands.distinctBy { it.link.url }, timeoutMs = timeoutMs, atOnce = 24) { c ->
         if (isVideo(c.link.url, c.link.headers, timeoutMs = timeoutMs - 1_500)) c else null
     }
     return ok.sortedWith(compareBy<HubCand>({ qualityRank(it.quality) }, { it.link.server })).map { c ->
@@ -278,6 +313,26 @@ internal suspend fun CinemaHttp.verifyAndMap(
             headers = c.link.headers
         )
     }
+}
+
+/**
+ * True when a file site's "Name (Year) ..." is the film [title]: the same name within a year, or the same name before
+ * the subtitle in the same year ("Salaar: Cease Fire Part 1" / "Salaar: Part 1 - Ceasefire") unless the part numbers differ.
+ */
+internal fun sameFilm(post: String, title: String, year: String): Boolean {
+    val m = Regex("^(.*?)\\s*\\(((?:19|20)\\d\\d)\\)").find(post.trim()) ?: return false
+    val name = m.groupValues[1]
+    val apart = year.toIntOrNull()?.let { Math.abs(it - m.groupValues[2].toInt()) } ?: 0
+    if (apart > 1 || normTitle(title).isEmpty()) return false
+    fun whole(s: String) = normTitle(s).removePrefix("the ").replace(" ", "") // "K.G.F" is "KGF" there
+    if (whole(name) == whole(title)) return true
+    fun head(s: String) = normTitle(s.substringBefore(':').substringBefore(" - ")).replace(" ", "")
+    fun parts(s: String) = normTitle(s).split(' ').mapNotNull {
+        when (it) { "one" -> 1; "two" -> 2; "three" -> 3; else -> it.toIntOrNull() }
+    }.toSet()
+    val a = parts(name)
+    val b = parts(title)
+    return apart == 0 && head(name).isNotEmpty() && head(name) == head(title) && (a.isEmpty() || b.isEmpty() || a == b)
 }
 
 /** True when the release title is for the requested title (+ year for movies, within one year). */

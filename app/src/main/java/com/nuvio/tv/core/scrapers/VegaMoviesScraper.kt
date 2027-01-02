@@ -10,7 +10,7 @@ import java.net.URLEncoder
 class VegaMoviesScraper(private val http: CinemaHttp) : CinemaScraper {
     override val id = "cinemaos-vegamovies"
     override val name = "CinemaOS · VegaMovies"
-    override val description = "VegaMovies V-Cloud / G-Direct MKV links (Hindi + English)"
+    override val description = "VegaMovies V-Cloud / G-Direct MKV links (films, Hindi + English)"
     override val budgetMs = 26_000L
 
     private val resolver = HubResolver(http)
@@ -21,7 +21,8 @@ class VegaMoviesScraper(private val http: CinemaHttp) : CinemaScraper {
     }
 
     override suspend fun getStreams(req: CinemaScrapeRequest): List<LocalScraperResult> {
-        if (!Regex("^\\d+$").matches(req.tmdbId)) return emptyList()
+        // Films only: the files behind its series links are deleted.
+        if (!req.isMovie || !Regex("^\\d+$").matches(req.tmdbId)) return emptyList()
         val brief = http.tmdbBrief(if (req.isMovie) "movie" else "tv", req.tmdbId)
         if (brief.title.isBlank()) return emptyList()
         val headers = mapOf("User-Agent" to CinemaHttp.SAFARI_UA, "Accept" to "text/html,application/json,*/*;q=0.8")
@@ -33,9 +34,9 @@ class VegaMoviesScraper(private val http: CinemaHttp) : CinemaScraper {
             if (html == null) { domains.markDead(base); continue }
             val rels = parseReleases(html, req)
             if (rels.isEmpty()) continue
-            val chosen = rels.sortedBy { qualityRank(it.quality) }.take(MAX_RELEASES)
+            val chosen = rels.sortedBy { qualityRank(it.quality) }
             val cands = ArrayList<HubCand>()
-            parallelUntil<Rel, List<HubCand>>(chosen, timeoutMs = 16_000) { rel ->
+            parallelUntil<Rel, List<HubCand>>(chosen, timeoutMs = 16_000, atOnce = RELEASES_AT_ONCE) { rel ->
                 val links = nexdrive(rel, req, headers)
                 links.map { HubCand(it, it.file ?: rel.label, rel.quality.takeIf { q -> q > 0 } ?: qualityNumber(it.file.orEmpty()), it.size ?: sizeOf(rel.label), rel.label) }
                     .takeIf { it.isNotEmpty() }
@@ -105,9 +106,5 @@ class VegaMoviesScraper(private val http: CinemaHttp) : CinemaScraper {
         val href = rx.findAll(html).firstOrNull { it.groupValues[1].toIntOrNull() == req.episode }?.groupValues?.get(2)
             ?: return emptyList()
         return listOfNotNull(resolver.fastdl(href.htmlUnescape()))
-    }
-
-    private companion object {
-        const val MAX_RELEASES = 4
     }
 }

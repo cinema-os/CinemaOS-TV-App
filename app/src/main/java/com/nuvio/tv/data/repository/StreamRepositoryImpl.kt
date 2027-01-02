@@ -10,7 +10,10 @@ import com.nuvio.tv.core.debrid.LocalDebridAvailabilityService
 import com.nuvio.tv.core.plugin.PluginManager
 import com.nuvio.tv.core.scrapers.CinemaNetworkStats
 import com.nuvio.tv.core.scrapers.CinemaScrapeRequest
+import com.nuvio.tv.core.build.AppFeaturePolicy
 import com.nuvio.tv.core.scrapers.NativeCinemaScrapers
+import com.nuvio.tv.core.streams.StreamingMode
+import com.nuvio.tv.core.streams.playbackScrapers
 import com.nuvio.tv.domain.model.pluginBingeGroup
 import com.nuvio.tv.core.plugin.resolvePluginSeasonEpisode
 import com.nuvio.tv.core.profile.ProfileManager
@@ -88,6 +91,7 @@ class StreamRepositoryImpl @Inject constructor(
 
     private data class StreamSourceConfigurationSnapshot(
         val profileId: Int,
+        val streamingMode: Boolean,
         val addons: List<Addon>,
         val pluginsEnabled: Boolean,
         val enabledScrapers: List<ScraperInfo>,
@@ -106,7 +110,7 @@ class StreamRepositoryImpl @Inject constructor(
         preferredPluginOnly: Boolean,
         continuePluginOnly: Boolean
     ): Flow<NetworkResult<List<AddonStreams>>> = flow {
-        val sourceConfiguration = captureSourceConfiguration()
+        val sourceConfiguration = captureSourceConfiguration(videoId)
         val isNativeServerRequest = serverStreams.isNativeRequest(videoId)
         val requestKey = buildStreamSearchRequestKey(
             sourceConfiguration,
@@ -131,11 +135,14 @@ class StreamRepositoryImpl @Inject constructor(
                     episode = episode,
                     addons = if (isNativeServerRequest) emptyList() else sourceConfiguration.addons,
                     debridSettings = sourceConfiguration.debridSettings,
-                    hasCompatiblePlugins = !isNativeServerRequest &&
-                        sourceConfiguration.pluginsEnabled &&
-                        sourceConfiguration.enabledScrapers.any { scraper -> scraper.supportsType(type) },
+                    streamingMode = sourceConfiguration.streamingMode,
+                    pluginScrapers = if (isNativeServerRequest) {
+                        emptyList()
+                    } else {
+                        sourceConfiguration.enabledScrapers.filter { scraper -> scraper.supportsType(type) }
+                    },
                     runNativeScrapers = !isNativeServerRequest &&
-                        sourceConfiguration.pluginsEnabled &&
+                        sourceConfiguration.streamingMode &&
                         nativeScrapers.supportsId(videoId, type),
                     serverSources = if (continuePluginOnly) {
                         emptyList()
@@ -156,7 +163,7 @@ class StreamRepositoryImpl @Inject constructor(
         season: Int?,
         episode: Int?
     ): List<AddonStreams>? = streamSearchSessions.peek(
-        buildStreamSearchRequestKey(captureSourceConfiguration(), type, videoId, season, episode)
+        buildStreamSearchRequestKey(captureSourceConfiguration(videoId), type, videoId, season, episode)
     )
 
     private fun buildStreamSearchRequestKey(
@@ -175,6 +182,7 @@ class StreamRepositoryImpl @Inject constructor(
         season = season,
         episode = episode,
         sourceConfiguration = buildSourceConfigurationKey(
+            streamingMode = sourceConfiguration.streamingMode,
             addons = sourceConfiguration.addons,
             pluginsEnabled = sourceConfiguration.pluginsEnabled,
             enabledScrapers = sourceConfiguration.enabledScrapers,
@@ -200,14 +208,17 @@ class StreamRepositoryImpl @Inject constructor(
         }
     )
 
-    private suspend fun captureSourceConfiguration(): StreamSourceConfigurationSnapshot {
+    private suspend fun captureSourceConfiguration(videoId: String): StreamSourceConfigurationSnapshot {
         while (true) {
             val profileId = profileManager.activeProfileId.value
-            val addons = addonRepository.getPlaybackAddons().first().enabledAddons()
+            val streamingMode = StreamingMode.isOn(playerSettingsDataStore.playerSettings.first())
+            val addons = StreamingMode.addons(
+                streamingMode, addonRepository.getPlaybackAddons().first().enabledAddons(), videoId
+            )
             pluginManager.ensureDefaultRepositories()
             val pluginsEnabled = pluginManager.pluginsEnabled.first()
-            val enabledScrapers = if (pluginsEnabled) pluginManager.enabledScrapers.first() else emptyList()
-            val groupPluginsByRepository = pluginsEnabled && pluginManager.groupStreamsByRepository.first()
+            val enabledScrapers = pluginManager.playbackScrapers(streamingMode)
+            val groupPluginsByRepository = pluginManager.groupStreamsByRepository.first()
             val pluginRepositories = if (groupPluginsByRepository) pluginManager.repositories.first() else emptyList()
             val debridSettings = debridSettingsDataStore.settings.first()
 
@@ -215,6 +226,7 @@ class StreamRepositoryImpl @Inject constructor(
 
             return StreamSourceConfigurationSnapshot(
                 profileId = profileId,
+                streamingMode = streamingMode,
                 addons = addons,
                 pluginsEnabled = pluginsEnabled,
                 enabledScrapers = enabledScrapers,
@@ -233,7 +245,8 @@ class StreamRepositoryImpl @Inject constructor(
         episode: Int?,
         addons: List<Addon>,
         debridSettings: DebridSettings,
-        hasCompatiblePlugins: Boolean,
+        streamingMode: Boolean,
+        pluginScrapers: List<ScraperInfo>,
         runNativeScrapers: Boolean,
         serverSources: List<ServerStreamSource>,
         priorityBingeGroup: String?,
@@ -371,7 +384,7 @@ class StreamRepositoryImpl @Inject constructor(
 
                 launch {
                     try {
-                        if (!hasCompatiblePlugins) return@launch
+                        if (pluginScrapers.isEmpty()) return@launch
 
                         val tmdbId = tmdbService.ensureTmdbId(videoId, type)
                         Log.d(TAG, "Video ID: $videoId -> TMDB ID: $tmdbId (type: $type)")
@@ -385,6 +398,7 @@ class StreamRepositoryImpl @Inject constructor(
                         pluginsAttempted.set(true)
                         val runPlugins: suspend () -> Unit = {
                             streamLocalPlugins(
+                                scrapers = pluginScrapers,
                                 pluginId = pluginRequest.id,
                                 mediaType = pluginRequest.mediaType,
                                 pluginSource = pluginRequest.source,
@@ -493,6 +507,7 @@ class StreamRepositoryImpl @Inject constructor(
                     id = videoId,
                     attemptedAddonNames = attemptedAddonNames,
                     failures = attemptedFailures.toList(),
+                    streamingMode = streamingMode,
                     builtInSourcesAttempted = nativeAttempted.get() || pluginsAttempted.get(),
                     builtInSourcesUnreachable = nativeUnreachable
                 )
@@ -510,6 +525,7 @@ class StreamRepositoryImpl @Inject constructor(
     }
 
     private fun buildSourceConfigurationKey(
+        streamingMode: Boolean,
         addons: List<Addon>,
         pluginsEnabled: Boolean,
         enabledScrapers: List<ScraperInfo>,
@@ -518,7 +534,8 @@ class StreamRepositoryImpl @Inject constructor(
         debridPresentationConfiguration: String,
         serverRevision: Int
     ): String = buildString {
-        append("addons:")
+        append("streamingMode:").append(streamingMode)
+        append("|addons:")
         addons.forEach { addon ->
             append("|addon:").append(addon)
         }
@@ -642,6 +659,7 @@ class StreamRepositoryImpl @Inject constructor(
     }
 
     private suspend fun streamLocalPlugins(
+        scrapers: List<ScraperInfo>,
         pluginId: String,
         mediaType: String,
         pluginSource: String,
@@ -651,12 +669,6 @@ class StreamRepositoryImpl @Inject constructor(
         preferredPluginOnly: Boolean,
         resultChannel: Channel<AddonStreams>
     ) {
-        // Check if plugins are enabled
-        if (!pluginManager.pluginsEnabled.first()) {
-            Log.d(TAG, "Plugins are disabled")
-            return
-        }
-
         Log.d(TAG, "Streaming plugins for $pluginSource: $pluginId, type: $mediaType")
 
         try {
@@ -675,7 +687,8 @@ class StreamRepositoryImpl @Inject constructor(
                 episode = episode,
                 priorityBingeGroup = priorityBingeGroup,
                 preferredPluginOnly = preferredPluginOnly,
-                sequential = !playerSettingsDataStore.playerSettings.first().searchAllSourcesAtOnce
+                sequential = !playerSettingsDataStore.playerSettings.first().searchAllSourcesAtOnce,
+                only = scrapers
             ).collect { (scraper, results) ->
                 // A stale install of the old JS plugins must not duplicate the built-in native sources.
                 if (nativeScrapers.providers.any { it.id == scraper.id }) return@collect
@@ -984,6 +997,7 @@ class StreamRepositoryImpl @Inject constructor(
         id: String,
         attemptedAddonNames: List<String>,
         failures: List<StreamAttemptFailure>,
+        streamingMode: Boolean,
         builtInSourcesAttempted: Boolean = false,
         builtInSourcesUnreachable: Boolean = false
     ): String? {
@@ -992,6 +1006,8 @@ class StreamRepositoryImpl @Inject constructor(
             // only), so the built-in CinemaOS sources are the only stream sources. When they ran, the
             // "no installed addon supports streams" text blamed addons for a network / no-result failure.
             return when {
+                // Builds without plugins have no Streaming mode to turn back on.
+                !streamingMode && AppFeaturePolicy.pluginsEnabled -> context.getString(R.string.error_stream_streaming_mode_off)
                 builtInSourcesUnreachable -> context.getString(R.string.error_stream_sources_unreachable)
                 builtInSourcesAttempted -> context.getString(R.string.error_stream_sources_none_found)
                 else -> context.getString(R.string.error_stream_no_supported_addon, type)

@@ -935,7 +935,7 @@ private fun SettingsDetailPane(
         SettingsCategory.CONTENT_DISCOVERY -> ContentDiscoverySettingsContent(
             onNavigateToAddons = onNavigateToAddons,
             onNavigateToPlugins = onNavigateToPlugins,
-            showPlugins = AppFeaturePolicy.pluginsEnabled && !isEssentialMode,
+            showPlugins = AppFeaturePolicy.pluginsEnabled,
             initialFocusRequester = if (allowDetailAutofocus) {
                 contentFocusRequesters[SettingsCategory.CONTENT_DISCOVERY]
             } else {

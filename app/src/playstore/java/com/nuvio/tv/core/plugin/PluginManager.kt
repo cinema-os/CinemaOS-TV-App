@@ -74,7 +74,8 @@ class PluginManager {
         episode: Int? = null,
         priorityBingeGroup: String? = null,
         preferredPluginOnly: Boolean = false,
-        sequential: Boolean = false
+        sequential: Boolean = false,
+        only: List<ScraperInfo>? = null
     ): Flow<Pair<ScraperInfo, List<LocalScraperResult>>> = emptyFlow()
 
     suspend fun executeScraper(

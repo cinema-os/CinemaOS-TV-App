@@ -20,7 +20,10 @@ import javax.inject.Singleton
  */
 @Singleton
 class NativeCinemaScrapers @Inject constructor(private val http: CinemaHttp) {
-    /** Priority order: CNCVerse > HdHub > MovieBox > HDhub4u > 4KHDHub > VegaMovies > Hindmoviez > MoviesDrive > Punkflix > PurStream > 111477 > MoveNerds > 4Movies > LMScript > DesiFlix > AnimeSalt > AniZone > Torrentio. */
+    /** Priority order: CNCVerse > MovieBox > HDhub4u > 4KHDHub > VegaMovies > Hindmoviez > MoviesDrive > Punkflix > PurStream > 111477 > MoveNerds > 4Movies > RadicalMovies > Vidly > SkyMoviesHD > MoviezWap > StreamHub > KMMovies > ExtraFlix > AnimeSalt > Torrentio.
+     *  Not asked: HdHub (its addon now wants a captcha and a reinstall every 7 days) and AniZone (its domain is gone).
+     *  Also not asked: LMScript (its server is often down) and DesiFlix (its file host refuses connections). VegaMovies and 4Movies
+     *  are asked for films only, since their series links are dead. */
     internal suspend fun cinemaMetadata(url: String): String =
         http.fetch(url, timeoutMs = 3000L, maxBytes = 128 * 1024)?.text.orEmpty()
 
@@ -30,7 +33,6 @@ class NativeCinemaScrapers @Inject constructor(private val http: CinemaHttp) {
     val providers: List<CinemaScraper> = listOf(
         // CNCVerse Bridge: Stremio addon with direct links from multiple upstream sources.
         CncVerseScraper(http),
-        HdHubScraper(http),
         MovieBoxScraper(http),
         // Direct-link site scrapers (HubCloud / Google MKV): lowest priority, after the established four.
         Hdhub4uScraper(http),
@@ -43,11 +45,17 @@ class NativeCinemaScrapers @Inject constructor(private val http: CinemaHttp) {
         Addon111477Scraper(http),
         MoveNerdsScraper(http),
         FourMoviesScraper(http),
-        LmScriptScraper(http),
-        DesiFlixScraper(http),
+        RadicalMoviesScraper(http),
+        // Slow CDN: after every other film / series source.
+        VidlyScraper(http),
+        SkyMoviesHdScraper(http),
+        MoviezWapScraper(http),
+        StreamHubScraper(http),
+        // Most of their files refuse at a given moment.
+        KmMoviesScraper(http),
+        ExtraFlixScraper(http),
         // Anime catalogue (runs only for TMDB titles ARM maps to anime; exempt from the anime result drop below).
         AnimeSaltScraper(http),
-        AniZoneScraper(http),
         // Torrents only (P2P / debrid): last, never preferred by auto-play.
         TorrentioScraper(http)
     )

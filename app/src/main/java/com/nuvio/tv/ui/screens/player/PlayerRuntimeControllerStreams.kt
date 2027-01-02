@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.util.Log
 import androidx.media3.common.util.UnstableApi
+import com.nuvio.tv.core.streams.playbackScrapers
 import com.nuvio.tv.core.debrid.DirectDebridPlayableResult
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.player.StreamAutoPlaySelector
@@ -453,14 +454,15 @@ private suspend fun PlayerRuntimeController.updateSourceChipsForFetchStart(
         .filter { it.supportsStreamResourceForChip(type, videoId) }
         .map { it.displayName }
 
+    val streamingMode = com.nuvio.tv.core.streams.StreamingMode.isOn(playerSettingsDataStore.playerSettings.first())
     val pluginNames = try {
-        if (!serverStreams.isNativeRequest(videoId) && pluginManager.pluginsEnabled.first()) {
+        if (!serverStreams.isNativeRequest(videoId)) {
             val mediaType = when (type.lowercase()) {
                 "series", "tv", "show" -> "tv"
                 else -> type.lowercase()
             }
             val groupByRepository = pluginManager.groupStreamsByRepository.first()
-            val scrapers = pluginManager.enabledScrapers.first()
+            val scrapers = pluginManager.playbackScrapers(streamingMode)
                 .filter { it.supportsType(mediaType) }
             if (groupByRepository) {
                 val repositoriesById = pluginManager.repositories.first().associateBy { it.id }
@@ -483,7 +485,7 @@ private suspend fun PlayerRuntimeController.updateSourceChipsForFetchStart(
 
     val ordered = com.nuvio.tv.ui.components.ProviderContentFilter.filterNames(
         (serverSourceNames(type, videoId) + addonNames + pluginNames +
-            if (com.nuvio.tv.ui.components.ProviderContentFilter.isAnimeContent(type, videoId)) emptyList()
+            if (!streamingMode || com.nuvio.tv.ui.components.ProviderContentFilter.isAnimeContent(type, videoId)) emptyList()
             else com.nuvio.tv.ui.components.ProviderContentFilter.nativeMovieProviderNames).distinct(),
         com.nuvio.tv.ui.components.ProviderContentFilter.isAnimeContent(type, videoId)
     )
@@ -556,14 +558,15 @@ private suspend fun PlayerRuntimeController.updateEpisodeSourceChipsForFetchStar
         .filter { it.supportsStreamResourceForChip(type, videoId) }
         .map { it.displayName }
 
+    val streamingMode = com.nuvio.tv.core.streams.StreamingMode.isOn(playerSettingsDataStore.playerSettings.first())
     val pluginNames = try {
-        if (!serverStreams.isNativeRequest(videoId) && pluginManager.pluginsEnabled.first()) {
+        if (!serverStreams.isNativeRequest(videoId)) {
             val mediaType = when (type.lowercase()) {
                 "series", "tv", "show" -> "tv"
                 else -> type.lowercase()
             }
             val groupByRepository = pluginManager.groupStreamsByRepository.first()
-            val scrapers = pluginManager.enabledScrapers.first()
+            val scrapers = pluginManager.playbackScrapers(streamingMode)
                 .filter { it.supportsType(mediaType) }
             if (groupByRepository) {
                 val repositoriesById = pluginManager.repositories.first().associateBy { it.id }
@@ -588,7 +591,7 @@ private suspend fun PlayerRuntimeController.updateEpisodeSourceChipsForFetchStar
         addAll(serverSourceNames(type, videoId))
         addAll(addonNames)
         addAll(pluginNames)
-        if (!com.nuvio.tv.ui.components.ProviderContentFilter.isAnimeContent(type, videoId)) {
+        if (streamingMode && !com.nuvio.tv.ui.components.ProviderContentFilter.isAnimeContent(type, videoId)) {
             addAll(com.nuvio.tv.ui.components.ProviderContentFilter.nativeMovieProviderNames)
         }
     }.distinct()

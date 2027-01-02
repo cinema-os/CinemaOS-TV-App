@@ -63,13 +63,13 @@ class MoviesDriveScraper(private val http: CinemaHttp) : CinemaScraper {
         }
         if (rels.isEmpty()) return emptyList()
 
-        val chosen = rels.sortedBy { qualityRank(it.quality) }.take(MAX_RELEASES)
+        val chosen = rels.sortedBy { qualityRank(it.quality) }
         val cands = ArrayList<HubCand>()
-        parallelUntil<Rel, List<HubCand>>(chosen, timeoutMs = 16_000) { rel ->
+        parallelUntil<Rel, List<HubCand>>(chosen, timeoutMs = 16_000, atOnce = RELEASES_AT_ONCE) { rel ->
             rel.resolve()
                 .filter { l ->
-                    // Pixel / cryptonewz buttons are ad interstitials, not files.
-                    l.server != "PixelDrain" &&
+                    // Pixel / cryptonewz buttons are ad interstitials, not files (a PixelDrain file link is one).
+                    l.server == "PixelDrain" ||
                         !Regex("cryptonewz|pixel\\.hubcloud|pixeldrain", RegexOption.IGNORE_CASE).containsMatchIn(l.url)
                 }
                 .map { l ->
@@ -182,7 +182,6 @@ class MoviesDriveScraper(private val http: CinemaHttp) : CinemaScraper {
             val q = qualityNumber(linkText).takeIf { it > 0 } ?: qualityNumber(label)
             val sizeSource = if (sizeOf(linkText) != null) linkText else label
             val gb = gbOf(sizeSource)
-            if (gb > MAX_MOVIE_GB) continue
             val title = (label + " " + linkText).replace(Regex("\\s+"), " ").trim()
             out += Rel(title, q, sizeOf(sizeSource), gb) { hubLinks(archive = href, base = base, episode = null) }
         }
@@ -209,7 +208,6 @@ class MoviesDriveScraper(private val http: CinemaHttp) : CinemaScraper {
             if (ctxSeason != null && ctxSeason != req.season) continue
             val q = qualityNumber(linkText).takeIf { it > 0 } ?: qualityNumber(ctxLabel)
             val gb = gbOf(ctxLabel)
-            if (gb > MAX_EPISODE_GB) continue
             val title = (ctxLabel + " " + linkText).replace(Regex("\\s+"), " ").trim()
             out += Rel(title, q, sizeOf(ctxLabel), gb) { hubLinks(archive = href, base = base, episode = req.episode) }
         }
@@ -268,9 +266,6 @@ class MoviesDriveScraper(private val http: CinemaHttp) : CinemaScraper {
     )
 
     private companion object {
-        const val MAX_RELEASES = 4
-        const val MAX_MOVIE_GB = 14.0
-        const val MAX_EPISODE_GB = 6.0
         val HTML_HEADERS = mapOf(
             "User-Agent" to CinemaHttp.SAFARI_UA,
             "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",

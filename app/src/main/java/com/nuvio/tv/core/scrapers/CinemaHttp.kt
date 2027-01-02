@@ -201,12 +201,14 @@ class CinemaHttp @Inject constructor(baseClient: OkHttpClient) {
     suspend fun isAnimeTmdb(id: String, isMovie: Boolean): Boolean {
         val key = (if (isMovie) "movie:" else "tv:") + id
         animeCache[key]?.let { return it }
-        val r = fetch(
-            "https://arm.haglund.dev/api/v2/themoviedb?id=$id",
+        suspend fun ask(suffix: String) = fetch(
+            "https://arm.haglund.dev/api/v2/themoviedb?id=$id$suffix",
             timeoutMs = 4_000,
             maxBytes = 256 * 1024,
             countResponse = false
-        )
+        )?.takeIf { it.ok }
+        // Its CDN keeps a wrong error page for some ids for two weeks; a changed address gets a fresh answer.
+        val r = ask("") ?: ask("&retry=1")
         val v = if (r != null && r.ok) {
             runCatching {
                 val entries = JSONArray(r.text)

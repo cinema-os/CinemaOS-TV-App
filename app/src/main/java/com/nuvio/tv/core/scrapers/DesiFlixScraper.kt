@@ -13,7 +13,7 @@ class DesiFlixScraper(private val http: CinemaHttp) : CinemaScraper {
     override val id = "cinemaos-desiflix"
     override val name = "CinemaOS · DesiFlix"
     override val description = "DesiFlix direct MKV (Hindi, Tamil, Telugu dual audio)"
-    override val budgetMs = 12_000L
+    override val budgetMs = 16_000L
 
     override suspend fun getStreams(req: CinemaScrapeRequest): List<LocalScraperResult> {
         if (!Regex("^\\d+$").matches(req.tmdbId)) return emptyList()
@@ -60,7 +60,11 @@ class DesiFlixScraper(private val http: CinemaHttp) : CinemaScraper {
                 type = containerType(link)
             ))
         }
-        return out.sortedBy { it.first }.map { it.second }
+        // The file host turns some networks away: only links that answer with video are listed.
+        val playable = parallelUntil<Pair<Int, LocalScraperResult>, Pair<Int, LocalScraperResult>>(out.take(12), timeoutMs = 6_000) { r ->
+            r.takeIf { http.isVideo(it.second.url, timeoutMs = 5_000) }
+        }
+        return playable.sortedBy { it.first }.map { it.second }
     }
 
     private fun qRank(q: String) = when (q) { "2160p" -> 0; "1080p" -> 1; "720p" -> 2; "480p" -> 3; else -> 4 }

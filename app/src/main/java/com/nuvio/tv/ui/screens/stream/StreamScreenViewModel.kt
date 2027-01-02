@@ -6,6 +6,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.R
+import com.nuvio.tv.core.streams.playbackScrapers
+import com.nuvio.tv.core.streams.userSourceNames
 import com.nuvio.tv.core.debrid.DebridStreamPresentation
 import com.nuvio.tv.core.debrid.DirectDebridResolveResult
 import com.nuvio.tv.core.debrid.DirectDebridResolver
@@ -490,7 +492,14 @@ class StreamScreenViewModel @Inject constructor(
                     } else {
                         playerSettings.streamReuseLastLinkCacheHours * 60L * 60L * 1000L
                     }
-                )
+                )?.takeIf { link ->
+                    com.nuvio.tv.core.streams.StreamingMode.mayReplay(
+                        streamingMode = com.nuvio.tv.core.streams.StreamingMode.isOn(playerSettings),
+                        sourceName = link.addonName,
+                        videoId = videoId,
+                        userSourceNames = pluginManager.userSourceNames(addonRepository.getPlaybackAddons().first())
+                    )
+                }
                 if (cached != null) {
                     autoPlayHandledForSession = true
                     resolvedAutoPlayTarget = true
@@ -555,7 +564,11 @@ class StreamScreenViewModel @Inject constructor(
             val installedAddons = if (isNativeServerRequest) {
                 emptyList()
             } else {
-                addonRepository.getPlaybackAddons().first().enabledAddons()
+                com.nuvio.tv.core.streams.StreamingMode.addons(
+                    com.nuvio.tv.core.streams.StreamingMode.isOn(playerSettings),
+                    addonRepository.getPlaybackAddons().first().enabledAddons(),
+                    videoId
+                )
             }
             val installedAddonOrder = installedAddons.map { it.displayName }
             autoPlayInstalledAddonNames = installedAddonOrder.toSet()
@@ -1092,10 +1105,11 @@ class StreamScreenViewModel @Inject constructor(
             .filter { it.supportsStreamResourceForChip(contentType) }
             .map { it.displayName }
 
+        val streamingMode = com.nuvio.tv.core.streams.StreamingMode.isOn(playerSettingsDataStore.playerSettings.first())
         val pluginNames = try {
-            if (includePlugins && pluginManager.pluginsEnabled.first()) {
+            if (includePlugins) {
                 val groupByRepository = pluginManager.groupStreamsByRepository.first()
-                val scrapers = pluginManager.enabledScrapers.first()
+                val scrapers = pluginManager.playbackScrapers(streamingMode)
                     .filter { it.supportsType(contentType) }
                 if (groupByRepository) {
                     val repositoriesById = pluginManager.repositories.first().associateBy { it.id }
@@ -1117,9 +1131,9 @@ class StreamScreenViewModel @Inject constructor(
         }
 
         val orderedNames = com.nuvio.tv.ui.components.ProviderContentFilter.filterNames(
-            (listOfNotNull("CinemaOS".takeIf { com.nuvio.tv.BuildConfig.CINEMAOS_MANIFEST_URL.isNotBlank() }) +
+            (listOfNotNull("CinemaOS".takeIf { streamingMode && com.nuvio.tv.BuildConfig.CINEMAOS_MANIFEST_URL.isNotBlank() }) +
                 directDebridSourceNames + serverSourceNames + addonNames + pluginNames +
-                if (isAnimeContent) emptyList() else com.nuvio.tv.ui.components.ProviderContentFilter.nativeMovieProviderNames).distinct(),
+                if (isAnimeContent || !streamingMode) emptyList() else com.nuvio.tv.ui.components.ProviderContentFilter.nativeMovieProviderNames).distinct(),
             isAnimeContent
         )
         if (orderedNames.isEmpty()) {

@@ -5,8 +5,8 @@ import java.net.URLEncoder
 
 /**
  * Hindmoviez (hindmovie.im): `/?s=` search -> post -> mvlink.blog page -> hshare.lol/?id=<file> -> HindShare page
- * -> gdirect.online -> Google video URL (Hindi + English MKV). The plain (unsigned) hshare link is used, no secret.
- * The Google URLs are short lived, so they are resolved at scrape time (the stream model has no lazy resolver).
+ * -> HCloud file link or Google video URL (Hindi + English MKV). The plain (unsigned) hshare link is used, no secret.
+ * The file links are short lived, so they are resolved at scrape time (the stream model has no lazy resolver).
  */
 class HindmoviezScraper(private val http: CinemaHttp) : CinemaScraper {
     override val id = "cinemaos-hindmoviez"
@@ -25,7 +25,7 @@ class HindmoviezScraper(private val http: CinemaHttp) : CinemaScraper {
         if (!Regex("^\\d+$").matches(req.tmdbId)) return emptyList()
         val brief = http.tmdbBrief(if (req.isMovie) "movie" else "tv", req.tmdbId)
         if (brief.title.isBlank()) return emptyList()
-        val base = domains.candidates("hindmoviez", "https://hindmovie.vin").firstOrNull() ?: return emptyList()
+        val base = domains.candidates("hindmoviez", "https://v6.hindmovie.im").firstOrNull() ?: return emptyList()
         val headers = mapOf("User-Agent" to CinemaHttp.SAFARI_UA, "Accept" to "text/html,*/*;q=0.8")
 
         val searchHtml = http.fetch("$base/?s=${URLEncoder.encode(brief.title, "UTF-8")}", headers, timeoutMs = 7_000, maxBytes = 2 * 1024 * 1024)
@@ -34,14 +34,15 @@ class HindmoviezScraper(private val http: CinemaHttp) : CinemaScraper {
         val html = http.fetch(post, headers, timeoutMs = 8_000, maxBytes = 3 * 1024 * 1024)?.takeIf { it.ok }?.text ?: return emptyList()
 
         val rels = parseReleases(html, req)
-        val chosen = rels.sortedBy { qualityRank(it.quality) }.take(MAX_RELEASES)
+        val chosen = rels.sortedBy { qualityRank(it.quality) }
         val cands = ArrayList<HubCand>()
-        // Keep this chain short: stale mvlink ids 404, and Google links are probed right after they are resolved.
-        parallelUntil<Rel, HubCand>(chosen, timeoutMs = 18_000) { rel ->
+        // Keep this chain short: stale mvlink ids 404, and file links are probed right after they are resolved.
+        parallelUntil<Rel, List<HubCand>>(chosen, timeoutMs = 16_000, atOnce = RELEASES_AT_ONCE) { rel ->
             val hs = hshareLink(rel, req, headers) ?: return@parallelUntil null
             val file = Regex("[?&]id=([^&]+)").find(hs)?.groupValues?.get(1)?.let { java.net.URLDecoder.decode(it, "UTF-8") } ?: rel.label
-            val link = resolver.hshare(hs) ?: return@parallelUntil null
-            HubCand(link, file, rel.quality.takeIf { it > 0 } ?: qualityNumber(file), link.size ?: sizeOf(rel.label), "${rel.label} $file")
+            resolver.hshare(hs)
+                .map { link -> HubCand(link, file, rel.quality.takeIf { it > 0 } ?: qualityNumber(file), link.size ?: sizeOf(rel.label), "${rel.label} $file") }
+                .takeIf { it.isNotEmpty() }
         }.forEach { cands += it }
         return http.verifyAndMap(cands, "Hindmoviez")
     }
@@ -94,8 +95,4 @@ class HindmoviezScraper(private val http: CinemaHttp) : CinemaScraper {
     }
 
     private fun encodeSpaces(u: String) = u.replace(" ", "%20")
-
-    private companion object {
-        const val MAX_RELEASES = 3
-    }
 }

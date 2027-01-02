@@ -8,7 +8,7 @@ import org.json.JSONObject
  * Torrentio (torrentio.strem.fun): the public Stremio addon API, queried by IMDb id. It only returns torrents, so every
  * result is a P2P stream: `infoHash` plus a `torrent://<hash>/<fileIdx>` url, which the stream model turns into the info
  * hash + file index for [com.nuvio.tv.core.torrent.TorrentService] (and, with a debrid service set up, for the debrid
- * resolver). No direct url exists without a debrid key. Zero-seeder and CAM / TS releases are dropped; the best ~15 are kept.
+ * resolver). No direct url exists without a debrid key. Releases nobody shares (zero seeders) are dropped.
  */
 class TorrentioScraper(private val http: CinemaHttp) : CinemaScraper {
     override val id = "cinemaos-torrentio"
@@ -54,7 +54,6 @@ class TorrentioScraper(private val http: CinemaHttp) : CinemaScraper {
         return rows
             .distinctBy { it.hash + ":" + (it.fileIdx ?: -1) }
             .sortedWith(compareByDescending<Row> { it.q }.thenByDescending { it.seeders })
-            .take(MAX_RESULTS)
             .map { toResult(it) }
     }
 
@@ -65,7 +64,6 @@ class TorrentioScraper(private val http: CinemaHttp) : CinemaScraper {
         val title = s.str("title").orEmpty()
         val seeders = Regex("👤\\s*(\\d+)").find(title)?.groupValues?.get(1)?.toIntOrNull() ?: 0
         if (seeders <= 0) return null
-        if (CAM.containsMatchIn("$label $title")) return null
         val size = Regex("💾\\s*([\\d.,]+\\s*(?:GB|MB|TB))", RegexOption.IGNORE_CASE).find(title)?.groupValues?.get(1)
             ?.replace(Regex("\\s+"), " ")
         val site = Regex("⚙️?\\s*([^\\n]+)").find(title)?.groupValues?.get(1)?.trim()
@@ -91,14 +89,6 @@ class TorrentioScraper(private val http: CinemaHttp) : CinemaScraper {
             seeders = r.seeders,
             infoHash = r.hash,
             headers = null
-        )
-    }
-
-    private companion object {
-        const val MAX_RESULTS = 15
-        val CAM = Regex(
-            "(?<![A-Za-z0-9])(?:HD[ ._-]?)?(?:CAM(?:Rip)?|TS|TC|HDTS|HDTC|TELESYNC|TELECINE|SCR|SCREENER)(?![A-Za-z0-9])",
-            RegexOption.IGNORE_CASE
         )
     }
 }

@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.player
 
+import com.nuvio.tv.core.streams.StreamingMode
 import com.nuvio.tv.core.build.AppFeaturePolicy
 import com.nuvio.tv.data.local.StreamAutoPlayMode
 import com.nuvio.tv.data.local.StreamAutoPlaySource
@@ -102,6 +103,10 @@ object StreamAutoPlaySelector {
         return selectBingeGroupMatch(visible, targetBingeGroup)
     }
 
+    private fun mayAutoPlayAnime(stream: Stream): Boolean =
+        animeProviderRank(stream.addonName) > 0 ||
+            (stream.serverTarget == null && !StreamingMode.isBuiltInSourceName(stream.addonName))
+
     fun selectAutoPlayStream(
         streams: List<Stream>,
         mode: StreamAutoPlayMode,
@@ -172,7 +177,7 @@ object StreamAutoPlaySelector {
                 // Size-aware: drop links whose estimated bitrate is too high to stream (REMUX,
                 // huge PixelDrain files) when an acceptable-quality lighter alternative exists.
                 fun label(s: Stream) = listOfNotNull(s.name, s.title, s.description, s.behaviorHints?.filename).joinToString(" ")
-                val eligible = if (isAnimeContent) playableAll.filter { animeProviderRank(it.addonName) > 0 } else playableAll
+                val eligible = if (isAnimeContent) playableAll.filter(::mayAutoPlayAnime) else playableAll
                 val preferredCopies = if (eligible.any { retailRelease.containsMatchIn(label(it)) && !cameraRelease.containsMatchIn(label(it)) }) {
                     eligible.filterNot { cameraRelease.containsMatchIn(label(it)) }
                 } else eligible
@@ -184,11 +189,11 @@ object StreamAutoPlaySelector {
                 val playable = dropWrongMovieBoxDubs(deprioritiseHeavy(audioCandidates))
                 val preferredAudio = autoPlayPreferredAudioHint
                 if (isAnimeContent) {
-                    // Anime: only the CinemaOS anime scrapers may be auto-picked (never HDHub /
-                    // MovieBox / Movy / Wing), ranked Anikoto > AnimeWorld > KickAssAnime
-                    // > AnimeSalt > MegaPlay, then quality. First one that arrives wins.
+                    // Anime: of CinemaOS's own sources only the anime ones may be auto-picked (never HDHub /
+                    // MovieBox / Movy / Wing); the user's addons may be too. Ranked Anikoto > AnimeX, AnimeWorld, VidCloud, ZokoAnime > KickAssAnime,
+                    // Kurage, ReCloud > AnimeSalt > MegaPlay, then quality. First one that arrives wins.
                     return playable.withIndex()
-                        .filter { animeProviderRank(it.value.addonName) > 0 }
+                        .filter { mayAutoPlayAnime(it.value) }
                         .maxWithOrNull(
                             compareBy<IndexedValue<Stream>>(
                                 { animeProviderRank(it.value.addonName) },
@@ -341,38 +346,55 @@ private fun autoPlayQualityRank(stream: Stream): Int = DeviceVideoCapabilities.p
 fun animeProviderRank(addonName: String): Int = when {
     addonName == "CinemaOS" -> 100
     addonName.contains("Anikoto", true) -> 5
+    addonName.contains("AnimeX", true) -> 4
     addonName.contains("AnimeWorld", true) -> 4
+    addonName.contains("VidCloud", true) -> 4
+    addonName.contains("ZokoAnime", true) -> 4
     addonName.contains("KickAss", true) -> 3
+    addonName.contains("Kurage", true) -> 3
+    addonName.contains("ReCloud", true) -> 3
     addonName.contains("AnimeSalt", true) -> 2
     addonName.contains("AniZone", true) -> 2
     addonName.contains("MegaPlay", true) -> 1
     else -> 0
 }
 
-/** Movie/TV provider priority: Movy > HdHub > Wing > MovieBox > 4Movies > LMScript > MoveNerds > Hindmoviez > 4KHDHub > VegaMovies > HDhub4u > Movies4u > MoviesDrive > VidRock > Punkflix > PurStream > NetMovie > 111477 > DesiFlix. */
+/** Movie/TV provider priority: Movy > HdHub > Wing > MovieBox > 4Movies > LMScript > MoveNerds > RadicalMovies > Hindmoviez > 4KHDHub > VegaMovies > HDhub4u > Movies4u > MoviesDrive > VidRock > Punkflix > PurStream > NetMovie > 111477 > DesiFlix > Vidly > SkyMoviesHD > MoviezWap > StreamHub > KMMovies > ExtraFlix. */
 fun autoPlayProviderRank(addonName: String): Int = when {
     addonName == "CinemaOS" -> 100
-    addonName.contains("Movy", true) -> 25
-    addonName.contains("4KHDHub", true) -> 16
-    addonName.contains("HDhub4u", true) -> 14
-    addonName.contains("HdHub", true) -> 24
-    addonName.contains("Wing", true) -> 23
-    addonName.contains("MovieBox", true) -> 22
+    addonName.contains("Movy", true) -> 27
+    addonName.contains("4KHDHub", true) -> 18
+    addonName.contains("HDhub4u", true) -> 16
+    addonName.contains("HdHub", true) -> 26
+    addonName.contains("Wing", true) -> 25
+    addonName.contains("MovieBox", true) -> 24
     // Quick HLS sources that played every link in the 2026-12-19 check (MoveNerds: two of three).
-    addonName.contains("4Movies", true) -> 21
-    addonName.contains("LMScript", true) -> 20
-    addonName.contains("MoveNerds", true) -> 19
-    addonName.contains("Hindmoviez", true) -> 17
-    addonName.contains("VegaMovies", true) -> 15
-    addonName.contains("Movies4u", true) -> 13
-    addonName.contains("MoviesDrive", true) -> 12
-    addonName.contains("VidRock", true) -> 11
-    addonName.contains("Punkflix", true) -> 10
-    addonName.contains("PurStream", true) -> 9
-    addonName.contains("NetMovie", true) -> 8
+    addonName.contains("4Movies", true) -> 23
+    addonName.contains("LMScript", true) -> 22
+    addonName.contains("MoveNerds", true) -> 21
+    // Direct MP4 files, mostly films.
+    addonName.contains("RadicalMovies", true) -> 20
+    addonName.contains("Hindmoviez", true) -> 19
+    addonName.contains("VegaMovies", true) -> 17
+    addonName.contains("Movies4u", true) -> 15
+    addonName.contains("MoviesDrive", true) -> 14
+    addonName.contains("VidRock", true) -> 13
+    addonName.contains("Punkflix", true) -> 12
+    addonName.contains("PurStream", true) -> 11
+    addonName.contains("NetMovie", true) -> 10
     // Limits how many files a client may open (HTTP 429) / refused its files (HTTP 403).
-    addonName.contains("111477", true) -> 7
-    addonName.contains("DesiFlix", true) -> 6
+    addonName.contains("111477", true) -> 9
+    addonName.contains("DesiFlix", true) -> 8
+    // Slow CDN: only when no other film / series source answered.
+    addonName.contains("Vidly", true) -> 7
+    // SkyMoviesHD: many files refuse at a given moment. MoviezWap: up to 720p, mostly Telugu.
+    addonName.contains("SkyMoviesHD", true) -> 6
+    addonName.contains("MoviezWap", true) -> 5
+    // Many sites and dubs, but about ten seconds to answer.
+    addonName.contains("StreamHub", true) -> 4
+    // HubCloud sites whose files mostly refuse at a given moment.
+    addonName.contains("KMMovies", true) -> 2
+    addonName.contains("ExtraFlix", true) -> 1
     // Torrents (P2P / debrid) only when nothing direct is left.
     addonName.contains("Torrentio", true) -> -1
     else -> 0

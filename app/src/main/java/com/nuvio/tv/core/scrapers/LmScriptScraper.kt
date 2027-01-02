@@ -4,8 +4,8 @@ import com.nuvio.tv.domain.model.LocalScraperResult
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * LMScript, movies only: `lmscript.xyz/v1/movies` title search with `expand=streams`, matched by TMDB id, gives one HLS
- * playlist per quality.
+ * LMScript, movies only: `lmscript.xyz/v2/movies/search` title search with `expand=streams`, matched by IMDb id, gives
+ * one HLS playlist per quality. (v1 is gone; v2 no longer lists TMDB ids.)
  */
 class LmScriptScraper(private val http: CinemaHttp) : CinemaScraper {
     override val id = "cinemaos-lmscript"
@@ -24,15 +24,16 @@ class LmScriptScraper(private val http: CinemaHttp) : CinemaScraper {
 
     private suspend fun run(req: CinemaScrapeRequest): List<LocalScraperResult> {
         if (!req.isMovie || !Regex("^\\d+$").matches(req.tmdbId)) return emptyList()
-        val title = http.tmdbBrief("movie", req.tmdbId).title
-        if (title.isBlank()) return emptyList()
+        val movie = http.tmdbBrief("movie", req.tmdbId)
+        val title = movie.title
+        if (title.isBlank() || movie.imdbId.isBlank()) return emptyList()
         val q = java.net.URLEncoder.encode(title, "UTF-8").replace("+", "%20")
-        val data = http.json("https://lmscript.xyz/v1/movies?filters%5Bq%5D=$q&expand=streams", HEADERS, timeoutMs = 8_000)
+        val data = http.json("https://lmscript.xyz/v2/movies/search?q=$q&expand=streams", HEADERS, timeoutMs = 8_000)
             ?: return emptyList()
         val items = data.optJSONArray("items") ?: return emptyList()
         for (i in 0 until items.length()) {
             val m = items.optJSONObject(i) ?: continue
-            if (m.opt("tmdb_prefix")?.toString() != req.tmdbId) continue
+            if (m.str("imdb_id") != movie.imdbId) continue
             val streams = m.optJSONObject("streams") ?: return emptyList()
             return streams.keys().asSequence().toList()
                 .sortedByDescending { k -> k.filter { it.isDigit() }.toIntOrNull() ?: 0 }
@@ -45,7 +46,7 @@ class LmScriptScraper(private val http: CinemaHttp) : CinemaScraper {
                         quality = quality,
                         language = "English",
                         provider = "LMScript",
-                        type = if (url.contains(".mp4")) "mp4" else "hls",
+                        type = if (url.contains(".mp4") && !url.contains(".m3u8")) "mp4" else "hls",
                         headers = HEADERS
                     )
                 }

@@ -83,6 +83,8 @@ jobs:
           ./gradlew :app:testFullDebugUnitTest \
             --tests '*DirectDownloadPolicyTest' \
             --tests '*CinemaSourceTest' \
+            --tests '*StreamingModeTest' \
+            --tests '*StreamRepositoryPluginIsolationTest' \
             --tests '*AutoPlayProviderRankTest' \
             --tests '*TraktAuthServiceTest' \
             --tests '*AdaptiveStreamDownloadsTest' \

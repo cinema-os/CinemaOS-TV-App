@@ -414,6 +414,8 @@ data class PlayerSettings(
     val nextEpisodeThresholdMinutesBeforeEnd: Float = 2f,
     val streamReuseLastLinkEnabled: Boolean = true,
     val searchAllSourcesAtOnce: Boolean = false,
+    /** On: videos play from CinemaOS's own sources. Off: from the user's addons and plugins. */
+    val streamingMode: Boolean = true,
     val streamReuseLastLinkCacheHours: Int = 1,
     val externalPlayerForwardSubtitles: Boolean = false,
     val externalPlayerSendSkipSegments: Boolean = false,
@@ -770,6 +772,7 @@ class PlayerSettingsDataStore @Inject constructor(
     private val nextEpisodeThresholdMinutesBeforeEndLegacyKey = intPreferencesKey("next_episode_threshold_minutes_before_end")
     private val nextEpisodeThresholdPercentKey = floatPreferencesKey("next_episode_threshold_percent_v2")
     private val nextEpisodeThresholdMinutesBeforeEndKey = floatPreferencesKey("next_episode_threshold_minutes_before_end_v2")
+    private val streamingModeKey = booleanPreferencesKey("streaming_mode")
     private val searchAllSourcesAtOnceKey = booleanPreferencesKey("search_all_sources_at_once")
     private val streamReuseLastLinkEnabledKey = booleanPreferencesKey("stream_reuse_last_link_enabled")
     private val streamReuseLastLinkCacheHoursKey = intPreferencesKey("stream_reuse_last_link_cache_hours")
@@ -1236,6 +1239,7 @@ class PlayerSettingsDataStore @Inject constructor(
                 ),
                 streamReuseLastLinkEnabled = prefs[streamReuseLastLinkEnabledKey] ?: false,
                 searchAllSourcesAtOnce = prefs[searchAllSourcesAtOnceKey] ?: false,
+                streamingMode = prefs[streamingModeKey] ?: true,
                 streamReuseLastLinkCacheHours = (prefs[streamReuseLastLinkCacheHoursKey] ?: 24).coerceIn(1, 168),
                 externalPlayerForwardSubtitles = prefs[externalPlayerForwardSubtitlesKey] ?: false,
                 externalPlayerSendSkipSegments = prefs[externalPlayerSendSkipSegmentsKey] ?: false,
@@ -1734,6 +1738,12 @@ class PlayerSettingsDataStore @Inject constructor(
 
     private fun normalizeHalfStep(value: Float, min: Float, max: Float): Float {
         return (value.coerceIn(min, max) * 2f).roundToInt() / 2f
+    }
+
+    suspend fun setStreamingMode(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[streamingModeKey] = enabled
+        }
     }
 
     suspend fun setSearchAllSourcesAtOnce(enabled: Boolean) {

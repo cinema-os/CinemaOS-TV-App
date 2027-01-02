@@ -126,6 +126,21 @@ class StreamRepositoryPluginIsolationTest {
     }
 
     @Test
+    fun `streaming mode leaves the user's stream addons and plugins out`() = runTest {
+        if (!com.nuvio.tv.core.build.AppFeaturePolicy.pluginsEnabled) return@runTest
+        val harness = newHarness(listOf(compatibleScraper()), streamingMode = true)
+
+        harness.repository.getStreamsFromAllAddons(
+            type = "movie", videoId = "tt1341338", season = null, episode = null
+        ).toList()
+
+        coVerify(exactly = 0) { harness.api.getStreams(any()) }
+        io.mockk.verify(exactly = 0) {
+            harness.pluginManager.executeScrapersStreaming(any(), any(), any(), any(), any(), any(), any(), any())
+        }
+    }
+
+    @Test
     fun `plugin continuation does not query addons`() = runTest {
         val scraper = compatibleScraper()
         val harness = newHarness(listOf(scraper))
@@ -138,6 +153,7 @@ class StreamRepositoryPluginIsolationTest {
                 null,
                 "local-plugin-plugin",
                 true,
+                any(),
                 any()
             )
         } returns flowOf(
@@ -190,7 +206,7 @@ class StreamRepositoryPluginIsolationTest {
         val harness = newHarness(listOf(scraper))
         coEvery { harness.tmdbService.ensureTmdbId("tt1341338", "movie") } returns "123"
         every {
-            harness.pluginManager.executeScrapersStreaming("123", "movie", null, null, "local-plugin-plugin", any(), any())
+            harness.pluginManager.executeScrapersStreaming("123", "movie", null, null, "local-plugin-plugin", any(), any(), any())
         } returns flowOf(
             scraper to listOf(
                 LocalScraperResult(
@@ -244,7 +260,7 @@ class StreamRepositoryPluginIsolationTest {
         )
         coEvery { harness.tmdbService.ensureTmdbId("tt1341338", "movie") } returns "123"
         every {
-            harness.pluginManager.executeScrapersStreaming("123", "movie", null, null, null, false, any())
+            harness.pluginManager.executeScrapersStreaming("123", "movie", null, null, null, false, any(), any())
         } returns
             flowOf(*scrapers.map { scraper ->
                 scraper to listOf(LocalScraperResult(
@@ -273,7 +289,7 @@ class StreamRepositoryPluginIsolationTest {
         assertTrue(groups.single { it.addonName == "Fast Addon" }.streams.all { it.pluginSourceName == null })
     }
 
-    private fun newHarness(enabledScrapers: List<ScraperInfo>): Harness {
+    private fun newHarness(enabledScrapers: List<ScraperInfo>, streamingMode: Boolean = false): Harness {
         val addon = compatibleAddon()
         val api = mockk<AddonApi>()
         coEvery { api.getStreams(any()) } returns Response.success(
@@ -294,6 +310,7 @@ class StreamRepositoryPluginIsolationTest {
 
         val pluginManager = mockk<PluginManager>(relaxed = true)
         every { pluginManager.enabledScrapers } returns flowOf(enabledScrapers)
+        every { pluginManager.scrapers } returns flowOf(enabledScrapers)
         every { pluginManager.pluginsEnabled } returns flowOf(enabledScrapers.isNotEmpty())
         every { pluginManager.groupStreamsByRepository } returns flowOf(false)
         every { pluginManager.repositories } returns flowOf(emptyList())
@@ -329,7 +346,7 @@ class StreamRepositoryPluginIsolationTest {
                 localDebridAvailabilityService = availability,
                 nativeScrapers = mockk(relaxed = true),
                 playerSettingsDataStore = mockk {
-                    every { playerSettings } returns flowOf(com.nuvio.tv.data.local.PlayerSettings())
+                    every { playerSettings } returns flowOf(com.nuvio.tv.data.local.PlayerSettings(streamingMode = streamingMode))
                 },
                 serverStreams = mockk {
                     every { isNativeRequest(any()) } returns false

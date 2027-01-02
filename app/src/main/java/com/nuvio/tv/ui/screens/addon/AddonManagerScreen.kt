@@ -105,6 +105,7 @@ import androidx.tv.material3.Text
 import com.nuvio.tv.domain.model.Addon
 import com.nuvio.tv.domain.model.ExperienceMode
 import com.nuvio.tv.ui.components.TvReorderList
+import com.nuvio.tv.ui.components.StreamingModeCard
 import com.nuvio.tv.ui.screens.settings.SettingsVerticalScrollIndicators
 import com.nuvio.tv.ui.components.TrackingAddonConsentDialog
 import com.nuvio.tv.ui.components.LoadingIndicator
@@ -513,6 +514,8 @@ fun AddonManagerScreen(
                 style = MaterialTheme.typography.headlineMedium,
                 color = if (showBuiltInHeader) NuvioTheme.colors.TextPrimary else Color.Transparent
             )
+
+            StreamingModeCard()
 
             if (viewModel.isReadOnly) {
                     Card(

@@ -61,7 +61,8 @@ async function resolveTargets(tmdbId, mediaType, season, episode) {
   if (/^\d+$/.test(id)) {
     // TMDB id: arm's /themoviedb route returns every anime entry mapped to it (per season/cour).
     var list;
-    try { list = await getJson(ARM + '/themoviedb?id=' + id); } catch (e) { return []; }
+    // arm's CDN keeps a wrong error page for some ids for two weeks; a changed address gets a fresh answer.
+    try { list = await getJson(ARM + '/themoviedb?id=' + id).catch(function () { return getJson(ARM + '/themoviedb?id=' + id + '&retry=1'); }); } catch (e) { return []; }
     if (!Array.isArray(list)) return [];
     var out = [];
     if (mediaType === 'movie') {

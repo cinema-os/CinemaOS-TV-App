@@ -103,6 +103,7 @@ import com.nuvio.tv.domain.model.PluginRepository
 import com.nuvio.tv.domain.model.ScraperInfo
 import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.components.StreamingModeCard
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -210,6 +211,10 @@ fun PluginScreenContent(
                     .fillMaxSize()
                     .focusRestorer(manageFromPhoneFocusRequester)
             ) {
+            item {
+                StreamingModeCard()
+            }
+
             if (viewModel.isReadOnly) {
                 item {
                     androidx.compose.material3.Card(

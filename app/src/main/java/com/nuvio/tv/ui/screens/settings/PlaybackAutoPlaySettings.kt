@@ -224,6 +224,15 @@ internal fun PlaybackStreamSelectionSection(
         onToggle = { onUpdate { setPreloadNextEpisodeSources(!settings.preloadNextEpisodeSources) } }
     )
 
+    if (AppFeaturePolicy.pluginsEnabled) {
+        SettingsToggleRow(
+            title = stringResource(R.string.streaming_mode_title),
+            subtitle = stringResource(R.string.streaming_mode_subtitle),
+            checked = settings.streamingMode,
+            onToggle = { onUpdate { setStreamingMode(!settings.streamingMode) } }
+        )
+    }
+
     SettingsToggleRow(
         title = stringResource(R.string.autoplay_search_all_sources),
         subtitle = stringResource(R.string.autoplay_search_all_sources_sub),
