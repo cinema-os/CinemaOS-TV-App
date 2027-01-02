@@ -51,11 +51,13 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.net.URLEncoder
 import java.security.MessageDigest
 import javax.inject.Inject
 
 private const val TAG = "StreamRepositoryImpl"
+private const val SEARCH_PAUSE_MAX_MS = 2_000L
 
 class StreamRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -73,6 +75,11 @@ class StreamRepositoryImpl @Inject constructor(
 ) : StreamRepository {
     private val streamSearchSessions = StreamSearchSessionCache()
     private val localPluginSearchPaused = MutableStateFlow(false)
+
+    /** A player closing late can leave the pause on after the next title's search began, so the wait is short. */
+    private suspend fun awaitSearchResumed() {
+        withTimeoutOrNull(SEARCH_PAUSE_MAX_MS) { localPluginSearchPaused.first { paused -> !paused } }
+    }
 
     override fun setLocalPluginSearchPaused(paused: Boolean) {
         localPluginSearchPaused.value = paused
@@ -416,7 +423,7 @@ class StreamRepositoryImpl @Inject constructor(
                         } else {
                             // Pause only delays a search from starting. Cancelling one already running
                             // dropped slow sources (Movy) as playback began, and the panel then re-searched.
-                            localPluginSearchPaused.first { paused -> !paused }
+                            awaitSearchResumed()
                             runPlugins()
                         }
                     } catch (e: Exception) {
@@ -467,7 +474,7 @@ class StreamRepositoryImpl @Inject constructor(
                             } else {
                                 // Pause only delays a search from starting. Cancelling one already running
                                 // dropped slow sources (Movy) as playback began, and the panel then re-searched.
-                                localPluginSearchPaused.first { paused -> !paused }
+                                awaitSearchResumed()
                                 runNative()
                             }
                         } catch (e: Exception) {
@@ -582,10 +589,11 @@ class StreamRepositoryImpl @Inject constructor(
         if (!videoId.canRunLocalPlugins()) return null
 
         return PluginRequest(
-            id = if (videoId.startsWith("kitsu:", ignoreCase = true)) {
-                cleanKitsuPluginId(videoId)
-            } else {
-                videoId
+            id = when {
+                videoId.startsWith("kitsu:", ignoreCase = true) -> cleanKitsuPluginId(videoId)
+                // The website's anime ids are AniList ids.
+                videoId.startsWith("anime:", ignoreCase = true) -> "anilist:" + videoId.substringAfter(':')
+                else -> videoId
             },
             mediaType = type.lowercase(),
             source = videoId.substringBefore(":").uppercase()
@@ -655,6 +663,7 @@ class StreamRepositoryImpl @Inject constructor(
     private fun String.canRunLocalPlugins(): Boolean {
         return startsWith("kitsu:", ignoreCase = true) ||
             startsWith("anilist:", ignoreCase = true) ||
+            startsWith("anime:", ignoreCase = true) ||
             startsWith("mal:", ignoreCase = true)
     }
 

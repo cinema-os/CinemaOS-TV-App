@@ -3330,6 +3330,10 @@ internal fun HomeViewModel.removeContinueWatchingPipeline(
             season = targetSeason,
             episode = targetEpisode
         )
+        // Episodes already watched would bring the show straight back as "Up next".
+        if (season != null) {
+            traktSettingsDataStore.addDismissedNextUpKey(nextUpDismissKey(contentId, season, episode))
+        }
     }
 }
 

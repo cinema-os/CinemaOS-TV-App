@@ -6,6 +6,9 @@ package com.nuvio.tv.ui.screens.settings
 import com.nuvio.tv.core.network.NetworkConnectionKind
 import com.nuvio.tv.core.network.NetworkTransport
 import com.nuvio.tv.core.network.networkConnectionKind
+import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.screens.collection.NuvioButton
+import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.util.keepLtr
 
@@ -86,6 +89,7 @@ import java.net.URL
 private interface ClearCwCacheEntryPoint {
     fun cwEnrichmentCache(): com.nuvio.tv.data.local.ContinueWatchingEnrichmentCache
     fun calendarRepository(): com.nuvio.tv.core.calendar.CalendarRepository
+    fun watchProgressRepository(): com.nuvio.tv.domain.repository.WatchProgressRepository
 }
 
 @dagger.hilt.EntryPoint
@@ -574,6 +578,13 @@ fun AdvancedSettingsContent(
                 modifier = Modifier.fillMaxWidth(),
                 title = stringResource(R.string.advanced_section_diagnostics)
             ) {
+                val analyticsEnabled by com.nuvio.tv.core.analytics.AppAnalytics.enabled.collectAsState()
+                SettingsToggleRow(
+                    title = stringResource(R.string.advanced_analytics),
+                    subtitle = stringResource(R.string.advanced_analytics_subtitle),
+                    checked = analyticsEnabled,
+                    onToggle = { com.nuvio.tv.core.analytics.AppAnalytics.setEnabled(!analyticsEnabled) }
+                )
                 SettingsToggleRow(
                     title = stringResource(R.string.advanced_sentry_reports),
                     subtitle = stringResource(R.string.advanced_sentry_reports_subtitle),
@@ -805,6 +816,36 @@ fun AdvancedSettingsContent(
                         }
                     }
                 )
+                var confirmClearHistory by remember { mutableStateOf(false) }
+                var historyCleared by remember { mutableStateOf(false) }
+                SettingsActionRow(
+                    title = stringResource(R.string.advanced_clear_history),
+                    subtitle = stringResource(
+                        if (historyCleared) R.string.advanced_clear_history_done else R.string.advanced_clear_history_subtitle
+                    ),
+                    onClick = { confirmClearHistory = true }
+                )
+                if (confirmClearHistory) {
+                    ClearHistoryDialog(
+                        onConfirm = {
+                            confirmClearHistory = false
+                            scope.launch {
+                                val entryPoint = dagger.hilt.android.EntryPointAccessors
+                                    .fromApplication(
+                                        context.applicationContext,
+                                        ClearCwCacheEntryPoint::class.java
+                                    )
+                                // Finish even if this page is closed right away.
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                                    entryPoint.watchProgressRepository().clearAll()
+                                    entryPoint.cwEnrichmentCache().clearAll()
+                                }
+                                historyCleared = true
+                            }
+                        },
+                        onDismiss = { confirmClearHistory = false }
+                    )
+                }
             }
         }
 
@@ -961,5 +1002,25 @@ private fun StreamTestResultRow(
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
             color = if (speed != null && !isRunning) NuvioTheme.colors.TextPrimary else NuvioTheme.colors.TextTertiary
         )
+    }
+}
+
+@Composable
+private fun ClearHistoryDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val cancelFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { cancelFocus.requestFocusAfterFrames() }
+    NuvioDialog(
+        onDismiss = onDismiss,
+        title = stringResource(R.string.advanced_clear_history_confirm_title),
+        subtitle = stringResource(R.string.advanced_clear_history_confirm_body)
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            NuvioButton(onClick = onDismiss, modifier = Modifier.focusRequester(cancelFocus)) {
+                Text(stringResource(R.string.action_cancel))
+            }
+            NuvioButton(onClick = onConfirm) {
+                Text(stringResource(R.string.advanced_clear_history))
+            }
+        }
     }
 }

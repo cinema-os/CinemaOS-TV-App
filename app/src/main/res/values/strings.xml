@@ -647,6 +647,13 @@
     <string name="advanced_clear_cw_cache">Clear Continue Watching Cache</string>
     <string name="advanced_clear_cw_cache_subtitle">Remove cached thumbnails, titles, and enrichment data for Continue Watching, and check the calendar schedules again</string>
     <string name="advanced_clear_cw_cache_done">Cache cleared</string>
+    <string name="advanced_analytics">Share Usage Statistics</string>
+    <string name="advanced_analytics_subtitle">Counts app openings, watch time and which built-in sources work, with your app version, device, system, language and country, and whether you are signed in. Never sends what you watch or who you are. Processed by Google Analytics. On by default.</string>
+    <string name="advanced_clear_history">Clear Watch History</string>
+    <string name="advanced_clear_history_subtitle">Remove everything from Continue Watching and your watched marks for this profile</string>
+    <string name="advanced_clear_history_done">Watch history cleared</string>
+    <string name="advanced_clear_history_confirm_title">Clear watch history?</string>
+    <string name="advanced_clear_history_confirm_body">This removes this profile\'s progress and watched marks from this TV, and from your CinemaOS account if you are signed in. Your library stays, and so does the history on trackers such as Trakt. This cannot be undone.</string>
     <string name="advanced_remember_last_profile">Remember Last Profile</string>
     <string name="advanced_remember_last_profile_subtitle">Remember last selected profile at startup</string>
     <string name="advanced_confirm_exit">Full exit on close</string>

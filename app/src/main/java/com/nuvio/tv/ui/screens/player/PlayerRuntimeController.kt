@@ -421,6 +421,7 @@ class PlayerRuntimeController(
         playerReportsLive: Boolean,
         isPlaying: Boolean
     ) {
+        if (isPlaying) com.nuvio.tv.core.analytics.AppAnalytics.onPlaying(currentStreamUrl, currentAddonName)
         livePlaybackLatched = LivePlaybackUiPolicy.nextLiveLatch(
             playerReportsLive = playerReportsLive,
             previouslyLatched = livePlaybackLatched
@@ -866,6 +867,17 @@ class PlayerRuntimeController(
         observeDeviceLocalReleaseDecoderOnBackground()
         observePlayerStatsHud()
         observeStreamDelayTrackSelection()
+        observePlaybackFailures()
+    }
+
+    private fun observePlaybackFailures() {
+        scope.launch {
+            _uiState.map { it.error }.distinctUntilChanged().collect { error ->
+                if (!error.isNullOrBlank()) {
+                    com.nuvio.tv.core.analytics.AppAnalytics.onSourceFailed(currentStreamUrl, currentAddonName)
+                }
+            }
+        }
     }
 
     // The stream delay hint can be scoped to a language: re-apply it whenever the selected tracks change.

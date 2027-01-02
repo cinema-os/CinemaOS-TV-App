@@ -99,6 +99,7 @@ internal fun PlayerRuntimeController.tryFallbackToNextSourceAfterError(errorMess
     val failedAddonName = currentAddonName
     val failedInfoHash = state.currentStreamInfoHash ?: navigationArgs.infoHash
     sourceFallbackTriedKeys += "url:$failedUrl"
+    com.nuvio.tv.core.analytics.AppAnalytics.onSourceFailed(failedUrl, failedAddonName)
     val season = currentSeason
     val episode = currentEpisode
 

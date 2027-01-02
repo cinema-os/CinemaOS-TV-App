@@ -929,6 +929,7 @@ class WatchProgressRepositoryImpl @Inject constructor(
     override suspend fun removeProgress(contentId: String, season: Int?, episode: Int?) {
         val profileId = profileManager.activeProfileId.value
         val remoteDeleteKeys = resolveRemoteDeleteKeys(contentId, season, episode, profileId = profileId)
+        val localEpisodes = localEpisodesOf(contentId, season, episode, profileId)
         mutationStore.queueProgressDeletes(remoteDeleteKeys, profileId)
         supervisorScope {
             connectedProgressProviders().map { provider ->
@@ -942,7 +943,7 @@ class WatchProgressRepositoryImpl @Inject constructor(
             }.forEach { operation -> operation.await() }
         }
         watchProgressPreferences.removeProgress(contentId, season, episode, profileId)
-        cinemaOsSync?.onProgressRemoved(contentId, season, episode)
+        cinemaOsSync?.onProgressRemoved(contentId, season, episode, localEpisodes)
         if (authManager.isAuthenticated && remoteDeleteKeys.isNotEmpty()) {
             watchProgressSyncService.deleteFromRemote(remoteDeleteKeys, profileId)
                 .onFailure { error ->
@@ -990,6 +991,7 @@ class WatchProgressRepositoryImpl @Inject constructor(
     private suspend fun removeFromHistoryInternal(contentId: String, videoId: String?, season: Int?, episode: Int?) {
         val profileId = profileManager.activeProfileId.value
         val remoteDeleteKeys = resolveRemoteDeleteKeys(contentId, season, episode, profileId = profileId)
+        val localEpisodes = localEpisodesOf(contentId, season, episode, profileId)
         val watchedDeleteKey = WatchedMutationKey(contentId, season, episode)
         mutationStore.queueProgressDeletes(remoteDeleteKeys, profileId)
         mutationStore.queueWatchedDeletes(listOf(watchedDeleteKey), profileId)
@@ -1011,7 +1013,7 @@ class WatchProgressRepositoryImpl @Inject constructor(
         )
         watchProgressPreferences.removeProgress(contentId, season, episode, profileId)
         watchedItemsPreferences.unmarkAsWatched(contentId, season, episode, profileId = profileId)
-        cinemaOsSync?.onProgressRemoved(contentId, season, episode)
+        cinemaOsSync?.onProgressRemoved(contentId, season, episode, localEpisodes)
         if (authManager.isAuthenticated && remoteDeleteKeys.isNotEmpty()) {
             watchProgressSyncService.deleteFromRemote(remoteDeleteKeys, profileId)
                 .onFailure { error ->
@@ -1342,18 +1344,26 @@ class WatchProgressRepositoryImpl @Inject constructor(
         }
     }
 
+    /** Progress and watched marks of this profile, here and on the signed-in accounts. Trackers keep their history. */
     override suspend fun clearAll() {
         val profileId = profileManager.activeProfileId.value
-        val provider = activeProgressProvider()
-        if (provider != null) {
-            provider.clearOptimistic()
-            watchProgressPreferences.clearAllPreservingNonTraktIds(
-                profileId = profileId,
-                isNonTraktId = provider::retainsLocalProgress
-            )
-            return
-        }
+        cinemaOsSync?.onHistoryCleared(profileId)
+        val progressKeys = watchProgressPreferences.getAllRawEntries(profileId).keys.toList()
+        val watchedKeys = watchedItemsPreferences.getAllItems(profileId)
+            .map { WatchedMutationKey(it.contentId, it.season, it.episode) }
+        mutationStore.queueProgressDeletes(progressKeys, profileId)
+        mutationStore.queueWatchedDeletes(watchedKeys, profileId)
+        activeProgressProvider()?.clearOptimistic()
         watchProgressPreferences.clearAll(profileId)
+        watchedItemsPreferences.clearAll(profileId)
+        if (authManager.isAuthenticated && progressKeys.isNotEmpty()) {
+            watchProgressSyncService.deleteFromRemote(progressKeys, profileId)
+                .onFailure { error ->
+                    Log.w(TAG, "clearAll remote delete failed; pending mutation retained", error)
+                }
+        }
+        triggerRemoteSync(profileId = profileId)
+        triggerWatchedItemsSync(profileId)
     }
 
     override fun isDroppedShow(contentId: String): Boolean {
@@ -1476,6 +1486,20 @@ class WatchProgressRepositoryImpl @Inject constructor(
         } else {
             progress.contentId
         }
+    }
+
+    /** Episodes stored here for a title that is being removed as a whole. */
+    private suspend fun localEpisodesOf(
+        contentId: String,
+        season: Int?,
+        episode: Int?,
+        profileId: Int
+    ): List<Pair<Int?, Int?>> {
+        if (season != null || episode != null) return emptyList()
+        return watchProgressPreferences.getAllRawEntries(profileId).values
+            .filter { it.contentId == contentId }
+            .map { it.season to it.episode }
+            .distinct()
     }
 
     private suspend fun resolveRemoteDeleteKeys(

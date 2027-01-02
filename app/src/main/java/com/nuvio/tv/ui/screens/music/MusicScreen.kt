@@ -53,6 +53,17 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.focusGroup
+import com.nuvio.tv.LocalContentFocusRequester
+import com.nuvio.tv.LocalRootTopInset
+import com.nuvio.tv.LocalSidebarExpanded
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -123,6 +134,30 @@ private suspend fun <T> loadOrFail(block: suspend () -> T): Load<T> = try {
     Load.Failed
 }
 
+/** Remembers which card or button had focus, so going back returns to it. */
+private class FocusMemory {
+    var last: String? = null
+    var restoring by mutableStateOf<String?>(null)
+    val requester = FocusRequester()
+}
+
+private val LocalFocusMemory = staticCompositionLocalOf { FocusMemory() }
+
+@Composable
+private fun Modifier.rememberedFocus(key: String): Modifier {
+    val memory = LocalFocusMemory.current
+    return this
+        .onFocusChanged { if (it.hasFocus) memory.last = key }
+        .then(if (memory.restoring == key) Modifier.focusRequester(memory.requester) else Modifier)
+}
+
+/** Where the list stood when something was opened from it. */
+private class Spot(val index: Int, val offset: Int, val focusKey: String?)
+
+private fun FocusRequester.tryFocus(): Boolean = runCatching { requestFocus() }.getOrDefault(false)
+
+private const val FOCUS_ATTEMPTS = 40
+
 /** Music on TV: YouTube Music's catalogue, playing in YouTube's official player on this screen. */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -168,9 +203,88 @@ fun MusicScreen() {
     var selectedMood by remember { mutableStateOf<MusicMood?>(null) }
     var moodShelves by remember { mutableStateOf<Load<List<MusicShelf>>>(Load.Loading) }
 
-    BackHandler(enabled = pages.isEmpty() && selectedMood == null && discovery != null) { discovery = null }
-    BackHandler(enabled = pages.isNotEmpty()) { pages.removeAt(pages.lastIndex) }
-    BackHandler(enabled = pages.isEmpty() && selectedMood != null) { selectedMood = null }
+    val contentFocusRequester = LocalContentFocusRequester.current
+    val sidebarExpanded = LocalSidebarExpanded.current
+    val backRequester = remember { FocusRequester() }
+    val focusMemory = remember { FocusMemory() }
+    val listState = rememberLazyListState()
+    val spots = remember { mutableListOf<Spot>() }
+    var collectionSpot by remember { mutableStateOf<Spot?>(null) }
+    var returnTo by remember { mutableStateOf<Spot?>(null) }
+    var navigations by remember { mutableIntStateOf(0) }
+    var refocus by remember { mutableIntStateOf(0) }
+    var pageHasFocus by remember { mutableStateOf(false) }
+    val inSection = pages.isNotEmpty() || selectedMood != null || discovery != null
+
+    fun currentSpot() = Spot(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, focusMemory.last)
+    fun enter(open: () -> Unit) {
+        spots += currentSpot()
+        returnTo = null
+        open()
+        navigations++
+    }
+    fun leave() {
+        returnTo = spots.removeLastOrNull() ?: Spot(0, 0, null)
+        when {
+            pages.isNotEmpty() -> pages.removeAt(pages.lastIndex)
+            selectedMood != null -> selectedMood = null
+            else -> discovery = null
+        }
+        navigations++
+    }
+
+    // The app hands the remote to the page through this requester; take it as soon as the page shows.
+    LaunchedEffect(sidebarExpanded) {
+        if (sidebarExpanded) return@LaunchedEffect
+        repeat(FOCUS_ATTEMPTS) {
+            withFrameNanos { }
+            if (pageHasFocus) return@LaunchedEffect
+            contentFocusRequester.tryFocus()
+            delay(40)
+        }
+    }
+    // What was clicked disappears when a section opens or closes, so move focus along with it.
+    LaunchedEffect(navigations) {
+        if (navigations == 0) return@LaunchedEffect
+        val spot = returnTo
+        if (spot == null) {
+            listState.scrollToItem(0)
+            repeat(FOCUS_ATTEMPTS) {
+                withFrameNanos { }
+                if (backRequester.tryFocus()) return@LaunchedEffect
+            }
+            return@LaunchedEffect
+        }
+        focusMemory.restoring = spot.focusKey
+        var attempts = 0
+        var restored = spot.focusKey == null
+        listState.scrollToItem(spot.index, spot.offset)
+        while (!restored && attempts++ < FOCUS_ATTEMPTS) {
+            withFrameNanos { }
+            restored = focusMemory.requester.tryFocus()
+            if (!restored) {
+                // The list may still be loading; keep it where it was.
+                listState.scrollToItem(spot.index, spot.offset)
+                delay(40)
+            }
+        }
+        focusMemory.restoring = null
+        if (!pageHasFocus && !backRequester.tryFocus()) contentFocusRequester.tryFocus()
+    }
+    // After stopping the player, leaving its full view or picking a suggestion.
+    LaunchedEffect(refocus) {
+        if (refocus == 0) return@LaunchedEffect
+        repeat(FOCUS_ATTEMPTS) { attempt ->
+            withFrameNanos { }
+            if (pageHasFocus) {
+                if (attempt >= 3) return@LaunchedEffect
+            } else {
+                contentFocusRequester.tryFocus()
+            }
+        }
+    }
+
+    BackHandler(enabled = inSection) { leave() }
 
     LaunchedEffect(discovery, discoveryReload) {
         when (discovery) {
@@ -226,14 +340,29 @@ fun MusicScreen() {
         if (item.isPlayable) {
             MusicPlayer.play(siblings, siblings.indexOfFirst { it.key == item.key }.coerceAtLeast(0))
         } else if (item.kind == "album" || item.kind == "artist" || item.kind == "playlist") {
-            pages.add(item)
+            enter { pages.add(item) }
         }
     }
 
-    BackHandler(enabled = collection != null && openPage == null) { collection = null }
-    BackHandler(enabled = expanded) { expanded = false }
+    BackHandler(enabled = collection != null && !inSection) {
+        returnTo = collectionSpot ?: Spot(0, 0, null)
+        collectionSpot = null
+        collection = null
+        navigations++
+    }
+    BackHandler(enabled = expanded) { expanded = false; refocus++ }
     val horizontal = 48.dp
-    Column(Modifier.fillMaxSize()) {
+    CompositionLocalProvider(LocalFocusMemory provides focusMemory) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            // This route is not inset for us, so clear the floating top bar here.
+            .padding(top = maxOf(LocalRootTopInset.current + 4.dp, 22.dp))
+            .onFocusChanged { pageHasFocus = it.hasFocus }
+            .focusRequester(contentFocusRequester)
+            .focusRestorer()
+            .focusGroup()
+    ) {
         // The player stays above the list: YouTube's player must be visible while it plays, and a list
         // drops what scrolls out of view, which would stop the song.
         if (playback.current != null) {
@@ -245,7 +374,7 @@ fun MusicScreen() {
                     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .74f)))
                 }
                 NowPlaying(playback, Modifier.padding(horizontal = horizontal, vertical = 18.dp),
-                    expanded, { expanded = !expanded }, liked) {
+                    expanded, { expanded = !expanded; refocus++ }, { MusicPlayer.stop(); refocus++ }, liked) {
                     if (track != null) {
                         likes = if (liked) likes.filterNot { it.id == track.id } else listOf(track) + likes
                         prefs.edit().putString("likes", Json.encodeToString(likes)).apply()
@@ -254,8 +383,9 @@ fun MusicScreen() {
             }
         }
         if (!expanded) LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxWidth().weight(1f),
-            contentPadding = PaddingValues(top = if (playback.current != null) 20.dp else 32.dp, bottom = 64.dp),
+            contentPadding = PaddingValues(top = if (playback.current != null) 12.dp else 8.dp, bottom = 64.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             item(key = "header") {
@@ -282,6 +412,12 @@ fun MusicScreen() {
                     )
                 }
             }
+            if (inSection) item(key = "back") {
+                Button(
+                    onClick = { leave() },
+                    modifier = Modifier.padding(horizontal = horizontal).focusRequester(backRequester),
+                ) { Text(stringResource(R.string.action_back)) }
+            }
             if (playback.current != null) {
                 val upcoming = playback.queue.drop(playback.index + 1).take(20)
                 if (upcoming.isNotEmpty() && openPage == null && submitted.isBlank()) {
@@ -305,7 +441,13 @@ fun MusicScreen() {
                 item(key = "collections") {
                     Row(Modifier.padding(horizontal = horizontal), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         listOf("Home", "Library", "History", "Liked songs").forEach { label ->
-                            Button(onClick = { collection = label.takeUnless { it == "Home" } }) { Text(label) }
+                            Button(
+                                modifier = Modifier.rememberedFocus("collection|$label"),
+                                onClick = {
+                                    if (collection == null) collectionSpot = currentSpot()
+                                    collection = label.takeUnless { it == "Home" }
+                                },
+                            ) { Text(label) }
                         }
                     }
                 }
@@ -314,7 +456,7 @@ fun MusicScreen() {
                 }
             }
             if (openPage == null && submitted.isBlank() && activeMood == null && collection == null && moodChips.isNotEmpty()) {
-                item(key = "mood-chips") { MoodChipsRow(moodChips, horizontal) { selectedMood = it } }
+                item(key = "mood-chips") { MoodChipsRow(moodChips, horizontal) { enter { selectedMood = it } } }
             }
             val activeDiscovery = discovery
             if (query.isNotBlank() && pastedId == null && suggestions.isNotEmpty()) {
@@ -324,7 +466,7 @@ fun MusicScreen() {
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         items(suggestions.take(6)) { suggestion ->
-                            Button(onClick = { query = suggestion; submitted = suggestion }) { Text(suggestion) }
+                            Button(onClick = { query = suggestion; submitted = suggestion; refocus++ }) { Text(suggestion) }
                         }
                     }
                 }
@@ -333,7 +475,10 @@ fun MusicScreen() {
                 item(key = "discovery") {
                     Row(Modifier.padding(horizontal = horizontal), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Discovery.entries.forEach { section ->
-                            Button(onClick = { discovery = section }) { Text(stringResource(section.label)) }
+                            Button(
+                                modifier = Modifier.rememberedFocus("discovery|${section.name}"),
+                                onClick = { enter { discovery = section } },
+                            ) { Text(stringResource(section.label)) }
                         }
                     }
                 }
@@ -390,7 +535,7 @@ fun MusicScreen() {
                                 if (group.title.isNotBlank()) {
                                     Text(group.title, modifier = Modifier.padding(horizontal = horizontal))
                                 }
-                                MoodChipsRow(group.moods, horizontal) { selectedMood = it }
+                                MoodChipsRow(group.moods, horizontal) { enter { selectedMood = it } }
                             }
                         }
                     }
@@ -416,18 +561,19 @@ fun MusicScreen() {
                     if (tracks.isEmpty()) item {
                         Text("Play or like a song to see it here", Modifier.padding(horizontal = horizontal), color = NuvioTheme.colors.TextSecondary)
                     }
-                    items(tracks, key = { it.id }) { track -> TrackRow(track, horizontal) { openItem(track, tracks) } }
+                    itemsIndexed(tracks, key = { i, it -> "$i:${it.id}" }) { _, track -> TrackRow(track, horizontal) { openItem(track, tracks) } }
                 }
                 else -> shelvesContent(home, R.string.music_home_failed, horizontal, false, openItem) { homeReload++ }
             }
         }
+    }
     }
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun NowPlaying(
-    playback: MusicPlaybackState, modifier: Modifier, expanded: Boolean, toggle: () -> Unit,
+    playback: MusicPlaybackState, modifier: Modifier, expanded: Boolean, toggle: () -> Unit, stop: () -> Unit,
     liked: Boolean, toggleLike: () -> Unit,
 ) {
     val current = playback.current ?: return
@@ -508,7 +654,7 @@ private fun NowPlaying(
                             tint = if (playback.repeat != MusicRepeat.Off) NuvioTheme.colors.TextPrimary else NuvioTheme.colors.TextSecondary,
                         )
                     }
-                    IconButton(onClick = MusicPlayer::stop) {
+                    IconButton(onClick = stop) {
                         Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.music_stop))
                     }
                 }
@@ -651,8 +797,9 @@ private fun MoodChipsRow(
         contentPadding = PaddingValues(horizontal = horizontal),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        items(moods, key = { it.browseId.ifBlank { it.title } }) { mood ->
-            Button(onClick = { onPick(mood) }) { Text(mood.title) }
+        // Several moods share one browse id, so the position is part of the key.
+        itemsIndexed(moods, key = { i, it -> "$i:${it.browseId}:${it.title}" }) { _, mood ->
+            Button(modifier = Modifier.rememberedFocus("mood|${mood.browseId}|${mood.title}"), onClick = { onPick(mood) }) { Text(mood.title) }
         }
     }
 }
@@ -681,7 +828,7 @@ private fun CardShelf(
             itemsIndexed(items, key = { i, it -> "$i:${it.key}" }) { _, item ->
                 Card(
                     onClick = { onClick(item) },
-                    modifier = Modifier.width(180.dp),
+                    modifier = Modifier.width(180.dp).rememberedFocus("shelf|$title|${item.key}"),
                     shape = CardDefaults.shape(RoundedCornerShape(12.dp)),
                     colors = CardDefaults.colors(
                         containerColor = NuvioTheme.colors.BackgroundCard,
@@ -706,7 +853,7 @@ private fun CardShelf(
 private fun TrackRow(track: MusicItem, horizontal: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        modifier = Modifier.padding(horizontal = horizontal).fillMaxWidth(),
+        modifier = Modifier.padding(horizontal = horizontal).fillMaxWidth().rememberedFocus("track|${track.key}"),
         shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
         colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
             containerColor = NuvioTheme.colors.BackgroundCard.copy(alpha = 0.4f),
@@ -802,7 +949,7 @@ private fun MadeForYou(
                         scaleY = 1f - kotlin.math.abs(tilt) * .065f
                         alpha = 1f - kotlin.math.abs(tilt) * .17f
                     }
-                    Card(onClick = action, modifier = tile, shape = CardDefaults.shape(RoundedCornerShape(14.dp))) {
+                    Card(onClick = action, modifier = tile.rememberedFocus("pick|${card?.key}"), shape = CardDefaults.shape(RoundedCornerShape(14.dp))) {
                         Box(Modifier.fillMaxSize().background(Color(0xff1d1d20))) {
                             if (card != null) {
                                 AsyncImage(model = card.thumbnail, contentDescription = null,

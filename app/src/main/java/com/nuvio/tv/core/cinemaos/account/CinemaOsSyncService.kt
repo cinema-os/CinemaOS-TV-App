@@ -16,6 +16,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -89,6 +92,7 @@ class CinemaOsSyncService @Inject constructor(
                 // Progress still waiting to be sent belongs to the account that was signed in.
                 pendingPush.clear()
                 lastPushAt.clear()
+                rememberAccount(uid)
                 if (uid != null) pullAll()
             }
         }
@@ -104,6 +108,21 @@ class CinemaOsSyncService @Inject constructor(
                 if (account.isSignedIn) pullAll()
             }
         }
+    }
+
+    /** After signing out, only what is saved from then on belongs to whoever signs in next. */
+    private fun rememberAccount(uid: String?) {
+        val last = prefs.getString(K_LAST_UID, null)
+        if (last == uid) return
+        val edit = prefs.edit()
+        if (last != null) {
+            edit.putLong(K_SIGNED_OUT_AT, System.currentTimeMillis())
+            for (pid in 1..ProfileManager.MAX_PROFILES) {
+                edit.remove(syncedKey(K_LOCAL_UPLOADED, pid)).remove(syncedKey(K_CLEAR_HISTORY_AT, pid))
+            }
+        }
+        if (uid == null) edit.remove(K_LAST_UID) else edit.putString(K_LAST_UID, uid)
+        edit.apply()
     }
 
     fun pullNow() {
@@ -139,9 +158,13 @@ class CinemaOsSyncService @Inject constructor(
         try {
             flushQueue()
             val pid = profileManager.activeProfileId.value
-            val a = runCatching { pullHistory(pid) }.onFailure { Log.w(TAG, "history pull failed", it) }.isSuccess
+            val view = runCatching { if (finishHistoryClear(pid)) pullHistory(pid) else null }
+                .onFailure { Log.w(TAG, "history pull failed", it) }
             val b = runCatching { pullWatchlist(pid) }.onFailure { Log.w(TAG, "watchlist pull failed", it) }.isSuccess
-            if (a || b) {
+            view.getOrNull()?.takeIf { b }?.let { loaded ->
+                runCatching { uploadLocalData(loaded, pid) }.onFailure { Log.w(TAG, "upload of saved data failed", it) }
+            }
+            if (view.isSuccess || b) {
                 val now = System.currentTimeMillis()
                 prefs.edit().putLong(K_LAST_SYNC, now).apply()
                 _lastSyncedAt.value = now
@@ -164,8 +187,8 @@ class CinemaOsSyncService @Inject constructor(
 
     // ---- Pull: mirrors syncWatchHistoryFromCloud ----
 
-    private suspend fun pullHistory(pid: Int) {
-        val uid = account.session.value?.uid ?: return
+    private suspend fun pullHistory(pid: Int): HistoryView? {
+        val uid = account.session.value?.uid ?: return null
         val (rows, complete) = loadHistoryRows(uid, pid)
         val pendingIds = pendingDocIds("/api/watch-history", uid)
         migrateTmdbEntries(pid)
@@ -177,7 +200,10 @@ class CinemaOsSyncService @Inject constructor(
         val newSynced = HashSet<String>()
         val allCloud = HashSet<String>()
         val owners = HashMap<String, String>()
+        val savedAt = HashMap<String, Long>()
         for (o in rows) {
+            // History was cleared here while these rows were loading.
+            if (clearPending(pid)) return null
             val idStr = o.opt("id")?.toString()?.takeIf { it.isNotBlank() && it != "null" } ?: continue
             val mediaType = o.optString("media_type", "movie")
             val isAnime = mediaType == "anime"
@@ -189,6 +215,7 @@ class CinemaOsSyncService @Inject constructor(
             val owner = CinemaOsProfileMarker.parse(o.optString("description")).profileId
             allCloud += docId
             owners[docId] = owner
+            savedAt[docId] = toMs(o.opt("watchedAt"))
             if (owner != pid.toString()) continue // another profile's row
             newSynced += docId
             if (docId in pendingIds) continue // a queued local write wins over the cloud snapshot
@@ -261,6 +288,7 @@ class CinemaOsSyncService @Inject constructor(
                 local[dupKey]?.let { watchProgressPreferences.removeProgress(it.contentId, it.season, it.episode, pid) }
             }
         }
+        if (clearPending(pid)) return null
         // Rows previously pulled that are gone from the cloud (and have no pending write) were
         // deleted on another device, so they leave Continue Watching here too. Only trust a full view.
         // A row now owned by another profile was not deleted, so it is kept locally.
@@ -288,6 +316,99 @@ class CinemaOsSyncService @Inject constructor(
             if (complete) newSynced else previous + newSynced
         ).apply()
         saveOwners(K_HISTORY_OWNERS, if (complete) owners else loadOwners(K_HISTORY_OWNERS) + owners)
+        return HistoryView(savedAt, if (complete) 0L else savedAt.values.minOrNull() ?: 0L)
+    }
+
+    // ---- Clearing the whole history ----
+
+    private fun clearPending(pid: Int): Boolean = prefs.getLong(syncedKey(K_CLEAR_HISTORY_AT, pid), 0L) != 0L
+
+    /** The profile's whole history was cleared on this device: clear it on the account too. */
+    fun onHistoryCleared(pid: Int) {
+        val uid = account.session.value?.uid ?: return
+        pendingPush.clear()
+        synchronized(queueLock) {
+            saveQueue(loadQueue().filterNot {
+                it.uid == uid && it.path == "/api/watch-history" && it.method == "POST" &&
+                    runCatching { JSONObject(it.body).getJSONObject("item").optString("profile_id") }
+                        .getOrNull() == pid.toString()
+            })
+            // Kept until the account is cleared too, so closing the app or being offline only delays it.
+            prefs.edit().putLong(syncedKey(K_CLEAR_HISTORY_AT, pid), System.currentTimeMillis()).apply()
+        }
+        scope.launch { pullAll() }
+    }
+
+    /**
+     * Deletes the rows this profile had when its history was cleared. The website returns the newest
+     * rows first and has no "delete all", so this repeats until none are left. False when some are.
+     */
+    private suspend fun finishHistoryClear(pid: Int): Boolean {
+        val uid = account.session.value?.uid ?: return true
+        val key = syncedKey(K_CLEAR_HISTORY_AT, pid)
+        val clearedAt = prefs.getLong(key, 0L)
+        if (clearedAt == 0L) return true
+        // Right after the click everything goes; on a later retry keep what was watched since.
+        val cutoff = if (System.currentTimeMillis() - clearedAt < CLEAR_NOW_MS) Long.MAX_VALUE else clearedAt + CLEAR_NOW_MS
+        repeat(CLEAR_MAX_ROUNDS) {
+            val (rows, _) = getJsonArray("/api/watch-history") ?: return false
+            val docIds = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }.filter { o ->
+                CinemaOsProfileMarker.parse(o.optString("description")).profileId == pid.toString() &&
+                    toMs(o.opt("watchedAt")) <= cutoff
+            }.mapNotNull { o -> o.optString("docId").takeIf { it.startsWith("${uid}_") } }
+            if (docIds.isEmpty()) {
+                synchronized(queueLock) {
+                    // Cleared again meanwhile: that one still has to run.
+                    if (prefs.getLong(key, 0L) != clearedAt) return false
+                    prefs.edit().remove(key).remove(syncedKey(K_SYNCED_HISTORY, pid)).apply()
+                }
+                return true
+            }
+            for (batch in docIds.chunked(CLEAR_PARALLEL)) {
+                val codes = coroutineScope {
+                    batch.map { docId ->
+                        async { request("DELETE", "/api/watch-history?id=${URLEncoder.encode(docId, "UTF-8")}", null) }
+                    }.awaitAll()
+                }
+                if (codes.any { it !in 200..299 }) return false
+            }
+        }
+        return false
+    }
+
+    // ---- What was saved here while signed out ----
+
+    /** The account's history as just loaded: when each row was saved, and the oldest one if there are more. */
+    private class HistoryView(val savedAt: Map<String, Long>, val oldestMs: Long)
+
+    /** Once per sign-in and profile: adds what was watched or saved on this device without an account. */
+    private suspend fun uploadLocalData(view: HistoryView, pid: Int) {
+        val uid = account.session.value?.uid ?: return
+        val key = syncedKey(K_LOCAL_UPLOADED, pid)
+        if (prefs.getString(key, null) == uid) return
+        val since = prefs.getLong(K_SIGNED_OUT_AT, 0L)
+        // The website stamps rows as they arrive, so the oldest goes first to keep the order.
+        val history = watchProgressPreferences.getAllRawEntries(pid).values
+            .filter { it.duration > 0L && it.position >= 5_000L && it.lastWatched > maxOf(since, view.oldestMs) }
+            .distinctBy { progressKey(it.contentId, it.season, it.episode) }
+            .sortedByDescending { it.lastWatched }
+            .take(UPLOAD_LIMIT)
+            .reversed()
+        for (p in history) {
+            val ref = cloudRef(p.contentId, isSeriesProgress(p)) ?: continue
+            if ((view.savedAt[historyDocId(uid, ref, p.season, p.episode)] ?: 0L) >= p.lastWatched) continue
+            queueProgress(uid, p, ref, pid)
+        }
+        val known = loadOwners(K_WATCHLIST_OWNERS)
+        val items = libraryPreferences.getAllItems(pid).filter { it.addedAt > since }.sortedBy { it.addedAt }
+        for (item in items.takeLast(UPLOAD_LIMIT)) {
+            val ref = cloudRef(item.id, !item.type.equals("movie", true)) ?: continue
+            if (watchlistDocId(uid, ref.first, ref.second) in known) continue
+            queueWatchlistAdd(uid, ref, item.name, item.background, item.description.orEmpty(), pid)
+        }
+        if (account.session.value?.uid != uid) return
+        prefs.edit().putString(key, uid).apply()
+        flushQueue()
     }
 
     /**
@@ -496,28 +617,61 @@ class CinemaOsSyncService @Inject constructor(
         flushProgress(progress.copy(position = d, duration = d))
     }
 
-    /** Website (AniList) id for an anime content id stored as "anime:<id>" or "kitsu:<id>". */
-    private fun anilistFor(contentId: String): String? = when {
-        contentId.startsWith("anime:") -> contentId.removePrefix("anime:")
-        contentId.startsWith("kitsu:") -> prefs.getString("k2a_" + contentId.removePrefix("kitsu:").substringBefore(':'), null)
-        else -> null
+    /** Website (AniList) id for an anime content id stored as "anime:<id>", "anilist:<id>" or "kitsu:<id>". */
+    private suspend fun anilistFor(contentId: String): String? {
+        val id = contentId.substringAfter(':', "").substringBefore(':')
+        if (id.toIntOrNull() == null) return null
+        if (!contentId.startsWith("kitsu:")) return id
+        prefs.getString("k2a_$id", null)?.takeIf { it.isNotBlank() }?.let { return it }
+        // Started from the anime catalog here, so the website has not told us its id yet.
+        val text = withContext(Dispatchers.IO) { httpGet("https://arm.haglund.dev/api/v2/ids?source=kitsu&id=$id") } ?: return null
+        val anilist = runCatching { JSONObject(text) }.getOrNull()
+            ?.opt("anilist")?.toString()?.takeIf { it.toIntOrNull() != null } ?: return null
+        prefs.edit().putString("k2a_$id", anilist).apply()
+        return anilist
     }
 
-    /** Mirrors removeFromWatchHistory: DELETE /api/watch-history?id=docId. */
-    fun onProgressRemoved(contentId: String, season: Int?, episode: Int?) {
+    /** Website type ("movie", "tv" or "anime") and id of a title here, or null when the website cannot hold it. */
+    private suspend fun cloudRef(contentId: String, isSeries: Boolean, tmdbId: Int? = null): Pair<String, String>? {
+        if (contentId.substringBefore(':', "") in ANIME_ID_PREFIXES) return anilistFor(contentId)?.let { "anime" to it }
+        val type = if (isSeries) "tv" else "movie"
+        return (tmdbId ?: resolveTmdbId(contentId, type))?.let { type to it.toString() }
+    }
+
+    private fun isSeriesProgress(p: WatchProgress): Boolean =
+        p.contentType.lowercase() in SERIES_TYPES || p.season != null
+
+    /** Anime rows carry no season. */
+    private fun historyDocId(uid: String, ref: Pair<String, String>, season: Int?, episode: Int?): String =
+        historyDocId(uid, ref.first, ref.second, season.takeIf { ref.first != "anime" }, episode)
+
+    /**
+     * Mirrors removeFromWatchHistory: DELETE /api/watch-history?id=docId. Without an episode the whole
+     * title goes; the website keeps one row per episode, so [localEpisodes] says which ones were here.
+     */
+    fun onProgressRemoved(
+        contentId: String,
+        season: Int?,
+        episode: Int?,
+        localEpisodes: List<Pair<Int?, Int?>> = emptyList()
+    ) {
         val uid = account.session.value?.uid ?: return
         val pid = profileManager.activeProfileId.value
         scope.launch {
             runCatching {
-                val anilist = anilistFor(contentId)
-                val isAnime = anilist != null
-                val isSeries = isAnime || season != null || episode != null
-                val mediaType = if (isAnime) "anime" else if (isSeries) "tv" else "movie"
-                val mediaId = (if (isAnime) anilist
-                else resolveTmdbId(contentId, if (isSeries) "tv" else "movie")?.toString()) ?: return@launch
-                val docId = historyDocId(uid, mediaType, mediaId, season, episode)
-                if (ownedByOtherProfile(K_HISTORY_OWNERS, docId, pid)) return@launch
-                enqueue(uid, "/api/watch-history", "DELETE", docId, "")
+                val wholeTitle = season == null && episode == null
+                val isSeries = !wholeTitle || localEpisodes.any { it.first != null || it.second != null }
+                val ref = cloudRef(contentId, isSeries) ?: return@launch
+                val docIds = if (wholeTitle) {
+                    val title = historyDocId(uid, ref, null, null)
+                    localEpisodes.map { (s, e) -> historyDocId(uid, ref, s, e) } + title +
+                        loadOwners(K_HISTORY_OWNERS).keys.filter { it.startsWith("${title}_s") || it.startsWith("${title}_e") }
+                } else {
+                    listOf(historyDocId(uid, ref, season, episode))
+                }
+                docIds.distinct()
+                    .filterNot { ownedByOtherProfile(K_HISTORY_OWNERS, it, pid) }
+                    .forEach { enqueue(uid, "/api/watch-history", "DELETE", it, "") }
                 flushQueue()
             }.onFailure { Log.w(TAG, "history delete failed", it) }
         }
@@ -526,31 +680,32 @@ class CinemaOsSyncService @Inject constructor(
     private suspend fun pushProgress(p: WatchProgress, pid: Int) {
         runCatching {
             val uid = account.session.value?.uid ?: return
-            val anilist = anilistFor(p.contentId)
-            val isAnime = anilist != null
-            val isSeries = isAnime || p.contentType.equals("series", true) || p.contentType.equals("tv", true)
-            val mediaType = if (isAnime) "anime" else if (isSeries) "tv" else "movie"
-            val mediaId = (if (isAnime) anilist
-            else resolveTmdbId(p.contentId, if (isSeries) "tv" else "movie")?.toString()) ?: return
-            val item = JSONObject()
-                .put("id", mediaId)
-                .put("name", p.name.ifBlank { "Unknown" })
-                .put("media_type", mediaType)
-                .put("progress", p.position / 1000)
-                .put("duration", p.duration / 1000)
-            item.put("backdrop_path", toBackdropPath(p.backdrop))
-            CinemaOsProfileMarker.mark(item, pid.toString(), profileName(pid), "")
-            if (isSeries && p.episode != null) {
-                if (!isAnime && p.season != null) item.put("season", p.season)
-                item.put("episode", p.episode)
-                // Same string the website's TV player sends.
-                if (!isAnime && p.season != null) item.put("lastPosition", "Season ${p.season}, Episode ${p.episode}")
-            }
-            val docId = historyDocId(uid, mediaType, mediaId, if (isAnime) null else p.season, p.episode)
-            if (ownedByOtherProfile(K_HISTORY_OWNERS, docId, pid)) return
-            enqueue(uid, "/api/watch-history", "POST", docId, JSONObject().put("userId", uid).put("item", item).toString())
+            val ref = cloudRef(p.contentId, isSeriesProgress(p)) ?: return
+            queueProgress(uid, p, ref, pid)
             flushQueue()
         }.onFailure { Log.w(TAG, "progress push failed", it) }
+    }
+
+    private fun queueProgress(uid: String, p: WatchProgress, ref: Pair<String, String>, pid: Int) {
+        val (mediaType, mediaId) = ref
+        val docId = historyDocId(uid, ref, p.season, p.episode)
+        if (ownedByOtherProfile(K_HISTORY_OWNERS, docId, pid)) return
+        val season = p.season.takeIf { mediaType != "anime" }
+        val item = JSONObject()
+            .put("id", mediaId)
+            .put("name", p.name.ifBlank { "Unknown" })
+            .put("media_type", mediaType)
+            .put("progress", p.position / 1000)
+            .put("duration", p.duration / 1000)
+            .put("backdrop_path", toBackdropPath(p.backdrop))
+        CinemaOsProfileMarker.mark(item, pid.toString(), profileName(pid), "")
+        if (mediaType != "movie" && p.episode != null) {
+            if (season != null) item.put("season", season)
+            item.put("episode", p.episode)
+            // Same string the website's TV player sends.
+            if (season != null) item.put("lastPosition", "Season $season, Episode ${p.episode}")
+        }
+        enqueue(uid, "/api/watch-history", "POST", docId, JSONObject().put("userId", uid).put("item", item).toString())
     }
 
     // ---- Library push: mirrors addToWatchlist / removeFromWatchlist ----
@@ -560,26 +715,35 @@ class CinemaOsSyncService @Inject constructor(
         val pid = profileManager.activeProfileId.value
         scope.launch {
             runCatching {
-                val anilist = anilistFor(item.itemId)
-                val isAnime = anilist != null
-                val isSeries = !item.itemType.equals("movie", true)
-                val type = if (isAnime) "anime" else if (isSeries) "tv" else "movie"
-                val mediaId = (if (isAnime) anilist
-                else (item.tmdbId ?: resolveTmdbId(item.itemId, type))?.toString()) ?: return@launch
-                val docId = watchlistDocId(uid, type, mediaId)
-                if (ownedByOtherProfile(K_WATCHLIST_OWNERS, docId, pid)) return@launch
+                val ref = cloudRef(item.itemId, !item.itemType.equals("movie", true), item.tmdbId) ?: return@launch
                 if (added) {
-                    val it = JSONObject().put("id", mediaId).put("name", item.title.ifBlank { "Unknown" })
-                        .put("movie_type", type)
-                        .put("backdrop_path", toBackdropPath(item.background))
-                    CinemaOsProfileMarker.mark(it, pid.toString(), profileName(pid), item.description.orEmpty())
-                    enqueue(uid, "/api/watchlist", "POST", docId, JSONObject().put("userId", uid).put("item", it).toString())
+                    queueWatchlistAdd(uid, ref, item.title, item.background, item.description.orEmpty(), pid)
                 } else {
+                    val docId = watchlistDocId(uid, ref.first, ref.second)
+                    if (ownedByOtherProfile(K_WATCHLIST_OWNERS, docId, pid)) return@launch
                     enqueue(uid, "/api/watchlist", "DELETE", docId, "")
                 }
                 flushQueue()
             }.onFailure { Log.w(TAG, "watchlist push failed", it) }
         }
+    }
+
+    private fun queueWatchlistAdd(
+        uid: String,
+        ref: Pair<String, String>,
+        name: String,
+        background: String?,
+        description: String,
+        pid: Int
+    ) {
+        val (type, mediaId) = ref
+        val docId = watchlistDocId(uid, type, mediaId)
+        if (ownedByOtherProfile(K_WATCHLIST_OWNERS, docId, pid)) return
+        val row = JSONObject().put("id", mediaId).put("name", name.ifBlank { "Unknown" })
+            .put("movie_type", type)
+            .put("backdrop_path", toBackdropPath(background))
+        CinemaOsProfileMarker.mark(row, pid.toString(), profileName(pid), description)
+        enqueue(uid, "/api/watchlist", "POST", docId, JSONObject().put("userId", uid).put("item", row).toString())
     }
 
     // ---- Persistent write queue: mirrors lib/services/storage.ts writeQueue ----
@@ -874,6 +1038,16 @@ class CinemaOsSyncService @Inject constructor(
         const val HISTORY_PAGE_LIMIT = 100
         const val HISTORY_MAX_PAGES = 50
         const val FULL_HISTORY_INTERVAL_MS = 24 * 60 * 60_000L
+        const val CLEAR_NOW_MS = 2 * 60_000L
+        const val CLEAR_MAX_ROUNDS = 40
+        const val CLEAR_PARALLEL = 5
+        const val UPLOAD_LIMIT = 200
+        val ANIME_ID_PREFIXES = setOf("kitsu", "anilist", "anime")
+        val SERIES_TYPES = setOf("series", "tv", "show", "tvshow", "anime")
+        const val K_CLEAR_HISTORY_AT = "clear_history_at"
+        const val K_LOCAL_UPLOADED = "local_data_uploaded"
+        const val K_SIGNED_OUT_AT = "signed_out_at"
+        const val K_LAST_UID = "last_uid"
         const val K_FULL_HISTORY_AT = "full_history_at"
         const val K_LAST_SYNC = "last_sync_at"
         const val K_QUEUE = "pending_writes"

@@ -28,7 +28,7 @@ class AniZoneScraper(private val http: CinemaHttp) : CinemaScraper {
     private suspend fun run(req: CinemaScrapeRequest): List<LocalScraperResult> {
         if (!Regex("^\\d+$").matches(req.tmdbId)) return emptyList()
         if (!req.isMovie && req.season != 1) return emptyList()
-        if (!http.isAnimeTmdb(req.tmdbId, req.isMovie)) return emptyList()
+        if (http.isAnimeTmdb(req.tmdbId, req.isMovie) != true) return emptyList()
         val details = http.tmdbDetails(if (req.isMovie) "movie" else "tv", req.tmdbId) ?: return emptyList()
         val titles = listOfNotNull(
             details.str("title"), details.str("name"), details.str("original_title"), details.str("original_name")

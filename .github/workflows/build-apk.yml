@@ -84,6 +84,7 @@ jobs:
             --tests '*DirectDownloadPolicyTest' \
             --tests '*CinemaSourceTest' \
             --tests '*StreamingModeTest' \
+            --tests '*PluginEpisodeRequestRulesTest' \
             --tests '*StreamRepositoryPluginIsolationTest' \
             --tests '*AutoPlayProviderRankTest' \
             --tests '*TraktAuthServiceTest' \
